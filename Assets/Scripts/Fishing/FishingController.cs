@@ -4,6 +4,8 @@ using UnityEngine;
 
 namespace ChinaFishing
 {
+    public enum BiteKind { Лёгкая, Средняя, Тяжёлая }
+
     public enum FState { Нет, Готов, Замах, Заброс, Ожидание, Поклёвка, Вываживание, Итог }
 
     public class CatchResult
@@ -45,6 +47,10 @@ namespace ChinaFishing
         public bool reeling;
         public float pullBurst;
         public float biteWindowLeft;
+        public BiteKind biteKind = BiteKind.Средняя;   // тип поклёвки: по весу рыбы (лёгкая / средняя / тяжёлая)
+        public float landingDistance = 3.5f;           // с этого расстояния нужно поднять удилище
+        public bool liftReady, lifting;                // финальная фаза: ждём подъём удилища / рыба выходит из воды
+        float liftT, liftH, liftWait;
         float dirTimer, burstTimer, overTension, idleTimer, fishAngle, fishForce, strength;
         GameObject heldFish;
         FishOnHook fishVis;                 // 3D-рыба под водой во время вываживания
@@ -413,6 +419,7 @@ namespace ChinaFishing
             tension = 0.35f; stamina = 1f; overTension = 0f; idleTimer = 0f;
             pullDir = Random.value < 0.5f ? -1 : 1; dirTimer = Random.Range(1.5f, 3f); burstTimer = Random.Range(0.8f, 2f);
             pullBurst = 0f; reeling = false; fishAngle = 0f;
+            liftReady = false; lifting = false; liftT = 0f; liftH = 0f; liftWait = 0f;
             DestroyFishVis();
             fishVis = FishOnHook.Spawn(f, hookedLength / 100f);
             slipRisk = 0f; lastTension = tension; slipWarned = false;
@@ -430,6 +437,7 @@ namespace ChinaFishing
             if (f == null) { SetState(FState.Готов); return; }
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            if (lifting) { UpdateLift(dt); return; }
 
             var bh = FishBehaviour.For(f.id);
             dirTimer -= dt;
@@ -492,19 +500,64 @@ namespace ChinaFishing
             if (fishVis != null) fishVis.Tick(bobberPos, player.transform.position, stamina, pullBurst);
             AudioManager.I?.Reel(reeling, 0.8f + tension * 0.7f);
 
-            if (dist <= 2.2f)
+            if (!lifting && dist < landingDistance) dist = landingDistance;   // ближе не подматываем: дальше рыбу поднимают из воды
+            if (!liftReady && dist <= landingDistance + 0.01f) { liftReady = true; liftWait = 0f; Vibrate(1); }
+            if (liftReady)
             {
+                liftWait += dt; idleTimer = 0f;
+                Bite().extraBend = 0.8f;
+                if (LiftGesture() || liftWait > 6f)   // свайп вверх; через 6 с поднимется само, чтобы не зависнуть
+                {
+                    lifting = true; liftT = 0f; reeling = false;
+                    AudioManager.I?.Splash(); Vibrate(1);
+                }
+            }
+        }
+
+        // Финальная фаза: удилище вверх, поплавок и рыба выходят из воды, рыба подтягивается к берегу
+        void UpdateLift(float dt)
+        {
+            liftT = Mathf.Clamp01(liftT + dt / 1.2f);
+            liftH = Mathf.Sin(liftT * Mathf.PI * 0.5f) * 1.3f;
+            dist = Mathf.Lerp(landingDistance, 2.2f, liftT);
+            Bite().extraBend = 1f;
+            var fwd = Quaternion.Euler(0, cam.yaw, 0) * Vector3.forward;
+            bobberPos = player.transform.position + fwd * Mathf.Max(dist, 0.5f);
+            bobberPos.y = WorldBuilder.WaterLevel;
+            if (fishVis != null) { fishVis.Tick(bobberPos, player.transform.position, 0.2f, 0.4f); fishVis.transform.position += Vector3.up * liftH; }
+            if (liftT >= 1f) TryLand();
+        }
+
+        void TryLand()
+        {
                 if (hookRisk && Random.value < 0.5f) { LoseFish("Крючок слишком мелкий — он разогнулся, рыба ушла."); return; }
                 float landChance = 1f;
                 if (stamina > 0.55f) landChance = 0.55f + (Game.Owns("misc_net") ? 0.25f : 0f);
                 if (Random.value > landChance) { LoseFish("Рыба сорвалась у самого берега!"); return; }
                 Landed();
-            }
         }
+
+        static bool swipeStarted; static float swipeY;
+        bool LiftGesture()
+        {
+            if (Input.GetMouseButtonDown(0)) { swipeStarted = true; swipeY = Input.mousePosition.y; }
+            if (!Input.GetMouseButton(0)) swipeStarted = false;
+            if (swipeStarted && Input.mousePosition.y - swipeY > Screen.height * 0.12f) { swipeStarted = false; return true; }
+            return false;
+        }
+
+        void Vibrate(int times)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Handheld.Vibrate();
+            if (times > 1) Invoke(nameof(VibOnce), 0.3f);
+#endif
+        }
+        void VibOnce() { Handheld.Vibrate(); }
 
         void LoseFish(string why)
         {
-            reeling = false;
+            reeling = false; liftReady = false; lifting = false; liftH = 0f;
             AudioManager.I?.Reel(false); AudioManager.I?.Fail();
             HideTackle();
             if (player != null) player.fightShake = 0f;
@@ -516,7 +569,7 @@ namespace ChinaFishing
         void Landed()
         {
             if (state != FState.Вываживание || hooked == null) return;
-            reeling = false;
+            reeling = false; liftReady = false; lifting = false; liftH = 0f;
             var f = hooked; hooked = null;
             SetState(FState.Итог);                  // сразу уходим из состояния боя — повторных наград не будет
             AudioManager.I?.Reel(false); AudioManager.I?.Catch();
@@ -611,9 +664,9 @@ namespace ChinaFishing
                 {
                     float bob = Mathf.Sin(Time.time * 1.7f) * 0.012f;
                     float dip = 0f;
-                    if (state == FState.Поклёвка) dip = -0.09f - Mathf.Abs(Mathf.Sin(Time.time * 11f)) * 0.04f;
+                    if (state == FState.Поклёвка) { float k = biteKind == BiteKind.Лёгкая ? 0.6f : (biteKind == BiteKind.Средняя ? 1f : 1.8f); dip = (-0.09f - Mathf.Abs(Mathf.Sin(Time.time * 11f)) * 0.04f) * k; }
                     if (state == FState.Вываживание) { dip = -0.03f; bob += Mathf.Sin(Time.time * 14f) * 0.02f * pullBurst; }
-                    bobber.position = new Vector3(bobberPos.x, WorldBuilder.WaterLevel + 0.03f + bob + dip, bobberPos.z);
+                    bobber.position = new Vector3(bobberPos.x, WorldBuilder.WaterLevel + 0.03f + bob + dip + liftH, bobberPos.z);
                 }
                 DrawLine();
             }
@@ -640,9 +693,12 @@ namespace ChinaFishing
             }
             biteTimer = 1.3f + 0.45f * Float_.power;
             biteWindowLeft = biteTimer;
+            float wr = hooked != null ? hookedWeight / Mathf.Max(0.1f, hooked.maxW) : 0.3f;
+            biteKind = wr < 0.25f ? BiteKind.Лёгкая : (wr < 0.6f ? BiteKind.Средняя : BiteKind.Тяжёлая);
             AudioManager.I?.Bite();
+            Vibrate(biteKind == BiteKind.Тяжёлая ? 2 : 1);
             SetState(FState.Поклёвка);
-            Bite().Nibble(1.4f);
+            Bite().Nibble(biteKind == BiteKind.Лёгкая ? 0.9f : (biteKind == BiteKind.Средняя ? 1.6f : 2.6f));
             Msg("Клюёт! Быстро нажмите «Подсечка»!");
         }
 
@@ -691,7 +747,7 @@ namespace ChinaFishing
                 case FState.Замах: return "Отпустите кнопку для заброса";
                 case FState.Ожидание: return "Ожидание поклёвки…";
                 case FState.Поклёвка: return "КЛЮЁТ! Нажмите «Подсечка»";
-                case FState.Вываживание: return "";
+                case FState.Вываживание: return liftReady && !lifting ? "Поднимите удилище — проведите пальцем вверх" : "";
                 default: return "";
             }
         }

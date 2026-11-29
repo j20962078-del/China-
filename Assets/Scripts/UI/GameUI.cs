@@ -287,7 +287,7 @@ namespace ChinaFishing
             if (f.state == FState.Поклёвка) biteFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(f.biteWindowLeft / 2f), 1);
             if (f.state == FState.Вываживание)
             {
-                float prog = Mathf.Clamp01(1f - f.dist / Mathf.Max(1f, f.startDist));
+                float prog = (f.liftReady || f.lifting) ? 1f : Mathf.Clamp01(1f - (f.dist - f.landingDistance) / Mathf.Max(0.5f, f.startDist - f.landingDistance));
                 fightFill.rectTransform.anchorMax = new Vector2(prog, 1f);
                 fightFishMark.anchorMin = fightFishMark.anchorMax = new Vector2(prog, 0.5f); fightFishMark.anchoredPosition = Vector2.zero;
             }

@@ -12,6 +12,7 @@ namespace ChinaFishing
         public float jerk = 0.35f;          // сила рывков рыбы
         public float jerkSpeed = 3f;
 
+        public float extraBend;             // дополнительный изгиб (подъём удилища при вываживании), 0..1
         float pos, vel, fishPower, seed;
         bool hooked;
 
@@ -27,7 +28,7 @@ namespace ChinaFishing
             vel += 4f * fishPower;          // резкий загиб при подсечке
         }
 
-        public void Release() { hooked = false; }   // рыба сошла или поймана
+        public void Release() { hooked = false; extraBend = 0f; }   // рыба сошла или поймана
 
         void Update()
         {
@@ -38,6 +39,7 @@ namespace ChinaFishing
                 float n = Mathf.PerlinNoise(Time.time * jerkSpeed, seed) - 0.5f;
                 target += n * 2f * jerk * fishPower;
             }
+            if (hooked && extraBend > target) target = extraBend;
             float dt = Time.deltaTime;
             vel += ((target - pos) * spring - vel * damping) * dt;
             pos += vel * dt;
