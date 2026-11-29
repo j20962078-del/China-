@@ -9,6 +9,7 @@ namespace ChinaFishing
     public class FishOnHook : MonoBehaviour
     {
         FishDef def; FishBehaviourData beh; float len, seed;
+        FishFight fight;   // анимация борьбы (волна тела, прыжки, брызги); только у настоящих 3D-моделей
 
         public static FishOnHook Spawn(FishDef f, float lengthM)
         {
@@ -17,6 +18,12 @@ namespace ChinaFishing
             go.name = "Рыба на крючке: " + f.name;
             var h = go.AddComponent<FishOnHook>();
             h.def = f; h.len = L; h.beh = FishBehaviour.For(f.id); h.seed = Random.value * 100f;
+            if (FishModels.Has(f))   // у процедурной рыбы из примитивов нет цельного меша
+            {
+                h.fight = go.AddComponent<FishFight>();
+                h.fight.waterLevel = WorldBuilder.WaterLevel;
+                h.fight.SetHooked(true);
+            }
             return h;
         }
 
@@ -33,6 +40,7 @@ namespace ChinaFishing
             float swing = Mathf.Sin(t * beh.wiggleSpeed * live) * beh.wiggleAmount * live * (1f + burst * beh.thrash);
             float roll = Mathf.Sin(t * beh.wiggleSpeed * 0.7f + 1.3f) * 8f * live + tired * 65f;
             float pitch = -burst * 18f;
+            if (fight != null) fight.fightStrength = Mathf.Clamp(Mathf.Lerp(0.25f, 1.2f, stamina) + burst * 0.5f, 0f, 2f);
 
             var look = Quaternion.LookRotation(to, Vector3.up);      // нос к игроку: рыбу тянут за рот
             var yaw = Quaternion.Euler(0f, swing, 0f);
