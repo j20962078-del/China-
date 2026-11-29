@@ -87,7 +87,10 @@ let me = null;
 
 const ERR = {forbidden:"Нет прав на это действие", reason_required:"Укажите причину",
   user_not_found:"Пользователь с таким email не найден (сначала создайте его в Supabase → Authentication)",
-  role_not_found:"Такой роли нет", last_owner:"Нельзя убрать последнего владельца", not_admin:"Это не администратор"};
+  role_not_found:"Такой роли нет", last_owner:"Нельзя убрать последнего владельца",
+  player_not_found:"Игрок не найден", bad_nickname:"Ник: 3–16 символов, буквы, цифры, _", reserved_nickname:"Этот ник зарезервирован",
+  nickname_taken:"Ник уже занят", bad_level:"Уровень от 1 до 999", bad_xp:"Опыт не может быть отрицательным",
+  bad_duration:"Укажите срок больше нуля", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
 function toast(msg, ok=true){const t=$("toast");t.textContent=msg;t.className=ok?"ok":"err";
   clearTimeout(toast.h);toast.h=setTimeout(()=>t.className="hidden",3500)}
 function errText(e){const m=(e&&e.message)||String(e);return ERR[m]||m}
@@ -96,10 +99,10 @@ async function rpc(name,args){const {data,error}=await sb.rpc(name,args||{});if(
 // Разделы: perm — нужное право; stage — этап, в котором раздел появится
 const SECTIONS = [
  {id:"dash",t:"Главная",perm:"dashboard.view",fn:vDash},
- {id:"players",t:"Игроки",stage:2},{id:"testers",t:"Тестовые аккаунты",stage:3},{id:"statuses",t:"Права и статусы",stage:3},
+ {id:"players",t:"Игроки",perm:"players.view",fn:vPlayers},{id:"testers",t:"Тестовые аккаунты",stage:3},{id:"statuses",t:"Права и статусы",stage:3},
  {id:"fish",t:"Рыбы",stage:4},{id:"economy",t:"Экономика",stage:4},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
  {id:"shop",t:"Магазин и товары",stage:5},{id:"tackle",t:"Снасти",stage:6},{id:"baits",t:"Приманки и прикормки",stage:6},
- {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:2},{id:"quests",t:"Задания и достижения",stage:9},
+ {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
  {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
  {id:"server",t:"Сервер",stage:11},
  {id:"audit",t:"Логи",perm:"audit.view",fn:vAudit},
@@ -135,6 +138,66 @@ async function vDash(){
   </div>
   <p style="color:var(--mute);font-size:13px">Время сервера: ${esc(new Date(d.server_time).toLocaleString("ru-RU"))}.
   «Онлайн» считается по последней отметке активности в профиле: она обновляется при входе, пока клиент не шлёт регулярные отметки (будет доработано вместе с этапом 2).</p>`;
+}
+
+
+const fdt = v => v ? new Date(v).toLocaleString("ru-RU") : "—";
+async function vPlayers(){
+  $("view").innerHTML = `<div class="card"><div class="row">
+    <div><label>Поиск по ID игрока или нику</label><input id="p_q" placeholder="например 100001 или Ivan"></div>
+    <button class="btn" id="p_go">Найти</button></div></div><div id="p_list" style="margin-top:12px"></div>`;
+  const load = async()=>{
+    const rows = await rpc("admin_players_list",{p_search:$("p_q").value,p_limit:100,p_offset:0});
+    $("p_list").innerHTML = `<div class="tw"><table><tr><th>ID</th><th>Ник</th><th>Ур.</th><th>Опыт</th><th>Статус</th><th>Последний вход</th><th></th></tr>
+    ${rows.map(r=>`<tr><td>${esc(r.player_no)}</td><td>${esc(r.nickname)}${r.is_admin?" 🛡":""}</td><td>${esc(r.level)}</td><td>${esc(r.xp)}</td>
+    <td>${r.online?"🟢 онлайн":"⚪ офлайн"}${r.banned?" · <b style='color:var(--bad)'>бан</b>":""}${r.muted?" · мьют":""}</td>
+    <td>${esc(fdt(r.last_login))}</td><td><button class="btn sec sm" data-id="${esc(r.id)}">Открыть</button></td></tr>`).join("")||`<tr><td colspan="7">Никого не найдено</td></tr>`}</table></div>`;
+    document.querySelectorAll("#p_list [data-id]").forEach(b=>b.onclick=()=>vPlayer(b.dataset.id));
+  };
+  $("p_go").onclick=()=>load().catch(e=>toast(errText(e),false));
+  $("p_q").onkeydown=e=>{if(e.key==="Enter")$("p_go").click()};
+  await load();
+}
+async function vPlayer(id){
+  const p = await rpc("admin_player_get",{p_id:id});
+  const canEdit=can("players.edit"), canBan=can("players.ban"), canMute=can("chat.mute");
+  const act=async(fn,args,msg)=>{try{await rpc(fn,args);toast(msg);vPlayer(id)}catch(e){toast(errText(e),false)}};
+  $("view").innerHTML = `<button class="btn sec sm" id="back">← К списку</button>
+  <h2>${esc(p.nickname)} <small style="color:var(--mute)">ID ${esc(p.player_no)}</small></h2>
+  <div class="grid">
+   <div class="card"><div class="k">Уровень</div><div class="v">${esc(p.level)}</div></div>
+   <div class="card"><div class="k">Опыт</div><div class="v">${esc(p.xp)}</div></div>
+   <div class="card"><div class="k">Сообщений в чате</div><div class="v">${esc(p.chat_count)}</div></div>
+   <div class="card na"><div class="k">Серебро / золото</div><div class="v">нет данных (этап 2b)</div></div></div>
+  <div class="card" style="margin-top:12px;color:var(--mute);font-size:13px">
+   Email: ${esc(p.email)}<br>Регистрация: ${esc(fdt(p.created_at))}<br>Последний вход: ${esc(fdt(p.last_login))}<br>
+   Бан: ${p.banned?(p.ban_permanent?"навсегда":"до "+esc(fdt(p.banned_until)))+" — "+esc(p.ban_reason):"нет"}<br>
+   Мьют чата: ${p.muted?"до "+esc(fdt(p.chat_muted_until))+" — "+esc(p.chat_mute_reason):"нет"}</div>
+  ${canEdit?`<h2>Изменить данные</h2><div class="card"><div class="row">
+    <div><label>Ник</label><input id="e_nick" value="${esc(p.nickname)}"></div>
+    <div><label>Уровень</label><input id="e_lvl" type="number" value="${esc(p.level)}"></div>
+    <div><label>Опыт</label><input id="e_xp" type="number" value="${esc(p.xp)}"></div></div>
+    <label>Причина (обязательно)</label><input id="e_rs"><button class="btn" id="e_go">Сохранить</button></div>`:""}
+  ${canBan?`<h2>Блокировка</h2><div class="card"><div class="row">
+    <div><label>Срок, часов</label><input id="b_h" type="number" value="24"></div>
+    <div><label>Навсегда</label><select id="b_perm"><option value="0">Нет</option><option value="1">Да</option></select></div>
+    <div><label>Причина</label><input id="b_rs"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn bad" id="b_ban">Заблокировать</button><button class="btn sec" id="b_unban">Разблокировать</button></div></div>`:""}
+  ${canMute?`<h2>Ограничение чата</h2><div class="card"><div class="row">
+    <div><label>Минут</label><input id="m_min" type="number" value="60"></div>
+    <div><label>Причина</label><input id="m_rs"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn bad" id="m_mute">Запретить писать</button><button class="btn sec" id="m_unmute">Снять запрет</button></div></div>`:""}`;
+  $("back").onclick=()=>open_("players");
+  const v=x=>$(x).value;
+  if(canEdit)$("e_go").onclick=()=>act("admin_player_update",{p_id:id,p_nickname:v("e_nick"),p_level:parseInt(v("e_lvl"),10),p_xp:parseInt(v("e_xp"),10),p_reason:v("e_rs")},"Сохранено");
+  if(canBan){
+    $("b_ban").onclick=()=>{if(confirm("Заблокировать игрока "+p.nickname+"?"))act("admin_player_ban",{p_id:id,p_hours:parseInt(v("b_h"),10)||null,p_permanent:v("b_perm")==="1",p_reason:v("b_rs")},"Игрок заблокирован")};
+    $("b_unban").onclick=()=>act("admin_player_unban",{p_id:id,p_reason:v("b_rs")},"Блокировка снята");
+  }
+  if(canMute){
+    $("m_mute").onclick=()=>act("admin_player_mute",{p_id:id,p_minutes:parseInt(v("m_min"),10)||null,p_reason:v("m_rs")},"Чат ограничен");
+    $("m_unmute").onclick=()=>act("admin_player_unmute",{p_id:id,p_reason:v("m_rs")},"Ограничение снято");
+  }
 }
 
 async function vAudit(){
