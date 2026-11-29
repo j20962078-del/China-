@@ -8,35 +8,47 @@ namespace ChinaFishing
     // Данные берутся из GameData.Items (ItemDef): добавили товар там — он сам появился в магазине.
     public class ShopUI
     {
-        class Tab { public string name; public ItemCategory[] cats; public Tab(string n, params ItemCategory[] c) { name = n; cats = c; } }
+        class Tab { public string name; public bool dev; public ItemCategory[] cats; public Tab(string n, params ItemCategory[] c) { name = n; cats = c; } public Tab Dev() { dev = true; return this; } }
 
-        // Порядок и названия вкладок как на скриншоте. «Сигнализатор», «Поводок» и «Кормушки» пока пустые: таких товаров в игре ещё нет.
-        // В конце — вкладки для товаров, которые уже есть в игре, но на скриншоте их нет.
+        // Вкладки как в новом дизайне. «Сигнализатор» и «Рыбак» — в разработке, «Поводок» пока без товаров.
+        // «Карповые», «Удочки», «Лески», «Крючки», «Оснастки» добавлены, чтобы все товары игры оставались доступны.
         static readonly Tab[] Tabs =
         {
-            new Tab("Все"),
-            new Tab("Удилища", ItemCategory.Удочки, ItemCategory.Фидерные, ItemCategory.Карповые, ItemCategory.Пикерные, ItemCategory.Спиннинговые, ItemCategory.Поплавочные, ItemCategory.Маркерные),
-            new Tab("Катушки", ItemCategory.Катушки),
-            new Tab("Сигнализатор"),
-            new Tab("Леска", ItemCategory.Лески),
-            new Tab("Поводок"),
-            new Tab("Кормушки"),
-            new Tab("Грузило", ItemCategory.Грузила),
-            new Tab("Крючки", ItemCategory.Крючки),
-            new Tab("Приманки", ItemCategory.Приманки),
+            new Tab("Фидерные", ItemCategory.Фидерные),
+            new Tab("Карповые", ItemCategory.Карповые),
+            new Tab("Спиннинг", ItemCategory.Спиннинговые),
+            new Tab("Пикерные", ItemCategory.Пикерные),
+            new Tab("Маркерные", ItemCategory.Маркерные),
+            new Tab("Поплавочные", ItemCategory.Поплавочные),
+            new Tab("Удочки", ItemCategory.Удочки),
             new Tab("Наживки", ItemCategory.Наживки),
-            new Tab("Прикормки", ItemCategory.Прикормки),
-            new Tab("Материалы", ItemCategory.Материалы),
-            new Tab("Поплавки", ItemCategory.Поплавки),
+            new Tab("Приманки", ItemCategory.Приманки),
+            new Tab("Сигнализатор").Dev(),
+            new Tab("Катушки", ItemCategory.Катушки),
+            new Tab("Поводок"),
+            new Tab("Грузила", ItemCategory.Грузила),
+            new Tab("Лески", ItemCategory.Лески),
+            new Tab("Крючки", ItemCategory.Крючки),
             new Tab("Оснастки", ItemCategory.Оснастки),
+            new Tab("Прикормки", ItemCategory.Прикормки),
+            new Tab("Материалы прикорма", ItemCategory.Материалы),
+            new Tab("Поплавки", ItemCategory.Поплавки),
             new Tab("Прочее", ItemCategory.Прочее),
+            new Tab("Рыбак").Dev(),
         };
+
+        static readonly Color PanelGray = new Color32(110, 110, 110, 255);
+        static readonly Color TabNormal = new Color32(150, 150, 150, 255);
+        static readonly Color TabActive = new Color32(255, 200, 40, 255);
+        static readonly Color TabDev = new Color32(95, 95, 95, 255);
+        static readonly Color TitleYellow = new Color32(255, 220, 0, 255);
 
         const string AllMakers = "ВСЕ", NoMaker = "н/д";
 
         UIManager ui; TopBar bar; RectTransform panel, body;
         ScrollRect tabScroll, sideScroll, gridScroll;
         readonly List<Image> tabImgs = new List<Image>();
+        readonly List<Text> tabTxts = new List<Text>();
         int tab; string maker = AllMakers;
 
         // окно товара
@@ -51,24 +63,29 @@ namespace ChinaFishing
             panel = ui.MakeFrame("Магазин", out b, out bar);
             body = b;
 
+            // серая рамка окна (второй дочерний объект рамки — тёмная панель)
+            if (panel.childCount > 1) { var boxImg = panel.GetChild(1).GetComponent<Image>(); if (boxImg != null) boxImg.color = PanelGray; }
+            BuildHeader();
+
             // вкладки
             tabScroll = UIParts.HScroll(body, 80, 8);
             var tr = tabScroll.GetComponent<RectTransform>();
             tr.anchorMin = new Vector2(0, 1); tr.anchorMax = new Vector2(1, 1); tr.pivot = new Vector2(0.5f, 1);
-            tr.offsetMin = new Vector2(0, -84); tr.offsetMax = Vector2.zero;
+            tr.offsetMin = new Vector2(0, -184); tr.offsetMax = new Vector2(0, -100);
             for (int i = 0; i < Tabs.Length; i++)
             {
                 int k = i;
                 var btn = UIParts.TabBtn(tabScroll.content, Tabs[i].name, UIParts.TextWidth(Tabs[i].name, 20f, 60f), () => { tab = k; maker = AllMakers; Refresh(); }, 30);
                 tabImgs.Add(btn.GetComponent<Image>());
+                tabTxts.Add(btn.GetComponentInChildren<Text>());
             }
 
             // левая колонка «Производитель»
-            var head = UIParts.Label(body, "Производитель", 30, new Vector2(0, 1), new Vector2(8, -100), new Vector2(300, 40), TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
+            var head = UIParts.Label(body, "Производитель", 30, new Vector2(0, 1), new Vector2(8, -200), new Vector2(300, 40), TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
             sideScroll = UIKit.Scroll(body, false, Vector2.zero, 1);
             var sr = sideScroll.GetComponent<RectTransform>(); sr.name = "Производители";
             sr.anchorMin = new Vector2(0, 0); sr.anchorMax = new Vector2(0, 1); sr.pivot = new Vector2(0, 1);
-            sr.offsetMin = new Vector2(0, 0); sr.offsetMax = new Vector2(310, -146);
+            sr.offsetMin = new Vector2(0, 0); sr.offsetMax = new Vector2(310, -246);
             var vl = sideScroll.content.GetComponent<VerticalLayoutGroup>();
             if (vl != null) { vl.spacing = 8; vl.padding = new RectOffset(0, 0, 0, 12); }
 
@@ -76,16 +93,43 @@ namespace ChinaFishing
             gridScroll = UIKit.Scroll(body, true, new Vector2(380, 380), 3);
             var gr = gridScroll.GetComponent<RectTransform>(); gr.name = "Товары";
             gr.anchorMin = Vector2.zero; gr.anchorMax = Vector2.one;
-            gr.offsetMin = new Vector2(330, 0); gr.offsetMax = new Vector2(0, -100);
+            gr.offsetMin = new Vector2(330, 0); gr.offsetMax = new Vector2(0, -200);
 
             BuildDialog();
             return panel;
         }
 
+        // Заголовок «MEGA sale» и картинка справа (положите спрайт в Assets/Resources/UI/shop_banner.png, иначе заглушка)
+        void BuildHeader()
+        {
+            var head = UIKit.R("Заголовок", body);
+            head.anchorMin = new Vector2(0, 1); head.anchorMax = new Vector2(1, 1); head.pivot = new Vector2(0.5f, 1);
+            head.offsetMin = new Vector2(0, -96); head.offsetMax = Vector2.zero;
+
+            var title = UIParts.Label(head, "MEGA sale", 84, new Vector2(0.5f, 0.5f), new Vector2(-150, 0), new Vector2(620, 96), TextAnchor.MiddleCenter, TitleYellow, FontStyle.BoldAndItalic);
+            var ol = title.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color32(90, 60, 0, 255); ol.effectDistance = new Vector2(3, -3);
+
+            var ban = UIKit.Img(head, Color.white, false);
+            UIKit.At(ban.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(330, 0), new Vector2(220, 88));
+            ban.raycastTarget = false;
+            var spr = Resources.Load<Sprite>("UI/shop_banner");
+            if (spr != null) { ban.sprite = spr; ban.preserveAspect = true; }
+            else
+            {
+                ban.color = new Color32(70, 70, 70, 255);
+                UIParts.Label(ban.transform, "удочка + сом", 26, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(210, 80), TextAnchor.MiddleCenter, Color.white);
+            }
+        }
+
         public void Refresh()
         {
             bar.Refresh();
-            for (int i = 0; i < tabImgs.Count; i++) tabImgs[i].color = i == tab ? UIKit.Accent : UIKit.Panel2;
+            for (int i = 0; i < tabImgs.Count; i++)
+            {
+                tabImgs[i].color = i == tab ? TabActive : (Tabs[i].dev ? TabDev : TabNormal);
+                if (tabTxts[i] != null) tabTxts[i].color = Tabs[i].dev && i != tab ? new Color32(200, 200, 200, 255) : Color.black;
+            }
             RebuildSide();
             RebuildGrid();
             if (dlg.gameObject.activeSelf) RefreshDialog();
@@ -107,8 +151,8 @@ namespace ChinaFishing
             var l = new List<ItemDef>();
             foreach (var it in GameData.Items)
             {
-                if (cats.Length > 0 && System.Array.IndexOf(cats, it.cat) < 0) continue;
-                if (cats.Length == 0 && tab != 0) continue;      // у вкладки нет категорий — товаров нет
+                if (cats.Length == 0) continue;                  // у вкладки нет категорий — товаров нет
+                if (System.Array.IndexOf(cats, it.cat) < 0) continue;
                 if (applyMaker && maker != AllMakers)
                 {
                     if (maker == NoMaker) { if (!string.IsNullOrEmpty(it.maker)) continue; }
@@ -158,7 +202,7 @@ namespace ChinaFishing
             var list = Items(true);
             if (list.Count == 0)
             {
-                var label = UIKit.Txt(content, Tabs[tab].cats.Length == 0 && tab != 0 ? "Скоро в продаже" : "Нет товаров этого производителя", 36, UIKit.Dim);
+                var label = UIKit.Txt(content, Tabs[tab].dev ? "В разработке" : Tabs[tab].cats.Length == 0 ? "Скоро в продаже" : "Нет товаров этого производителя", 36, UIKit.Dim);
                 label.gameObject.AddComponent<LayoutElement>().preferredHeight = 100;
                 return;
             }
