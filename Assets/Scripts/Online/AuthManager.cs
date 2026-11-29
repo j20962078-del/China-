@@ -20,6 +20,20 @@ namespace ChinaFishing
         public int level;
         public long xp;
         public string created_at;
+        public bool ban_permanent;
+        public string banned_until;
+        public string ban_reason;
+
+        // Блокировка, наложенная из админ-панели (сервер всё равно не даст блокированному играть онлайн)
+        public bool IsBanned()
+        {
+            if (ban_permanent) return true;
+            DateTime dt;
+            if (!string.IsNullOrEmpty(banned_until) && DateTime.TryParse(banned_until, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out dt))
+                return dt > DateTime.UtcNow;
+            return false;
+        }
     }
 
     // Аккаунты: регистрация, вход, восстановление сессии, выход, смена пароля, сброс пароля по коду из письма.
@@ -38,6 +52,7 @@ namespace ChinaFishing
 
         public PlayerProfile Profile;
         public bool Offline;
+        public string BanMessage; // не пусто, если вход закрыт блокировкой
         public event Action Changed;
 
         Session s;
@@ -171,7 +186,7 @@ namespace ChinaFishing
             GetToken(tok =>
             {
                 if (tok == null) { cb(false, LoggedIn); return; }
-                Http.Send("GET", "/rest/v1/profiles?select=player_no,nickname,level,xp,created_at&limit=1", null, tok, r =>
+                Http.Send("GET", "/rest/v1/profiles?select=player_no,nickname,level,xp,created_at,ban_permanent,banned_until,ban_reason&limit=1", null, tok, r =>
                 {
                     if (!r.ok) { cb(false, r.network); return; }
                     try
@@ -180,6 +195,14 @@ namespace ChinaFishing
                         if (l != null && l.items != null && l.items.Length > 0)
                         {
                             Profile = l.items[0];
+                            if (Profile.IsBanned())
+                            {
+                                BanMessage = "Аккаунт заблокирован" + (Profile.ban_permanent ? " навсегда" : " до " + Profile.banned_until.Substring(0, Math.Min(16, Profile.banned_until.Length)).Replace('T', ' ') + " (UTC)")
+                                    + (string.IsNullOrEmpty(Profile.ban_reason) ? "." : ". Причина: " + Profile.ban_reason);
+                                ClearSession();
+                                cb(false, false); return;
+                            }
+                            BanMessage = null;
                             s.nick = Profile.nickname; s.playerNo = Profile.player_no; SaveSession();
                             Http.Send("POST", "/rest/v1/rpc/touch_login", "{}", tok, null);
                             cb(true, false); return;
@@ -234,7 +257,7 @@ namespace ChinaFishing
                 LoadProfile((ok, net) =>
                 {
                     if (ok) Finish(cb, new AuthResult { ok = true });
-                    else Finish(cb, new AuthResult { message = net ? "Нет соединения с сервером." : "Профиль не найден. Обратитесь в поддержку." });
+                    else Finish(cb, new AuthResult { message = BanMessage != null ? BanMessage : (net ? "Нет соединения с сервером." : "Профиль не найден. Обратитесь в поддержку.") });
                 });
             });
         }
@@ -249,7 +272,7 @@ namespace ChinaFishing
             {
                 if (ok) { Offline = false; Finish(cb, new AuthResult { ok = true }); return; }
                 if (net && LoggedIn) { Offline = true; Finish(cb, new AuthResult { ok = true, offline = true, message = "Нет связи: офлайн-режим." }); return; }
-                Finish(cb, new AuthResult { message = LoggedIn ? "Не удалось загрузить профиль." : "Сессия истекла. Войдите снова." });
+                Finish(cb, new AuthResult { message = BanMessage != null ? BanMessage : (LoggedIn ? "Не удалось загрузить профиль." : "Сессия истекла. Войдите снова.") });
             });
         }
 

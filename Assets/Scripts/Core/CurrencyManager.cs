@@ -19,6 +19,7 @@ namespace ChinaFishing
         {
             if (silver < 0 || gold < 0 || !CanAfford(silver, gold)) return false;
             Game.S.money -= silver; Game.S.gold -= gold;
+            WalletSync.Report(silver, gold, true, "spend"); // серверный кошелёк
             return true;
         }
 
@@ -26,6 +27,7 @@ namespace ChinaFishing
         {
             if (v <= 0 || Game.S == null) return;
             Game.S.money = (int)System.Math.Min((long)Game.S.money + v, 2000000000L);
+            WalletSync.Report(v, 0, false, "earn"); // серверный кошелёк
         }
 
         public static void AddGold(int v)

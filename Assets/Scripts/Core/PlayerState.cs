@@ -381,8 +381,7 @@ namespace ChinaFishing
         // ---------------- ДЕНЬГИ, ОПЫТ, УЛОВ ----------------
         public static void AddMoney(int v)
         {
-            if (v <= 0) return;
-            S.money = (int)Math.Min((long)S.money + v, 2000000000L);
+            CurrencyManager.AddSilver(v); // единая точка: сообщает и серверному кошельку
         }
 
         // true, если получен новый уровень (награда выдаётся здесь)
