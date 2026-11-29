@@ -1,42 +1,33 @@
 newmtl bamur_body
 Ka 1 1 1
-Ks 0.25 0.25 0.25
-Ns 60
 Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
 map_Kd bamur_body.png
-map_Bump bamur_body_normal.png
 
 newmtl bamur_fin_d
 Ka 1 1 1
-Ks 0.1 0.1 0.1
-Ns 20
 Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
 map_Kd bamur_fin_d.png
-map_d bamur_fin_d.png
 
 newmtl bamur_fin_p
 Ka 1 1 1
-Ks 0.1 0.1 0.1
-Ns 20
 Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
 map_Kd bamur_fin_p.png
-map_d bamur_fin_p.png
 
-newmtl bamur_skin
+newmtl bamur_iris
 Ka 1 1 1
-Ks 0.1 0.1 0.1
-Ns 20
-Kd 0.686 0.608 0.314
-
-newmtl bamur_eye
-Ka 1 1 1
-Ks 0.9 0.9 0.9
-Ns 200
-Kd 0.745 0.627 0.275
+Kd 0.800 0.650 0.300
+Ks 0.2 0.2 0.2
+Ns 80
 
 newmtl bamur_pupil
 Ka 1 1 1
-Ks 0.9 0.9 0.9
-Ns 200
-Kd 0.01 0.01 0.01
+Kd 0.020 0.020 0.020
+Ks 0.2 0.2 0.2
+Ns 80
 

@@ -1,0 +1,35 @@
+newmtl bersh_body
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
+map_Kd bersh_body.png
+
+newmtl bersh_fin_d
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
+map_Kd bersh_fin_d.png
+map_d bersh_fin_d.png
+
+newmtl bersh_fin_p
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
+map_Kd bersh_fin_p.png
+map_d bersh_fin_p.png
+
+newmtl bersh_iris
+Ka 1 1 1
+Kd 0.850 0.800 0.550
+Ks 0.2 0.2 0.2
+Ns 80
+
+newmtl bersh_pupil
+Ka 1 1 1
+Kd 0.020 0.020 0.020
+Ks 0.2 0.2 0.2
+Ns 80
+

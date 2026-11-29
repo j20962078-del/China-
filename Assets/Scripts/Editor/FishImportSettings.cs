@@ -10,7 +10,12 @@ namespace ChinaFishing
         {
             if (!assetPath.Replace('\\', '/').Contains("/Resources/Fish/")) return;
             var mi = assetImporter as ModelImporter;
-            if (mi != null) { mi.isReadable = true;   // нужно для FishFight: вершины деформируются в коде mi.importNormals = ModelImporterNormals.Import; mi.meshCompression = ModelImporterMeshCompression.Off; }
+            if (mi != null)
+            {
+                mi.isReadable = true;   // нужно для FishFight: вершины деформируются в коде
+                mi.importNormals = ModelImporterNormals.Import;
+                mi.meshCompression = ModelImporterMeshCompression.Off;
+            }
         }
     }
 }
