@@ -1,0 +1,16 @@
+public enum FishingState
+{
+    Idle,
+    Casting,
+    WaitingBite,
+    Fighting,
+    Landing,
+    Caught
+}
+
+public enum BiteType
+{
+    Light,
+    Medium,
+    Heavy
+}

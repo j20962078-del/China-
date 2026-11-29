@@ -1,0 +1,85 @@
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using System.Collections.Generic;
+
+[System.Serializable]
+public class CaughtFish
+{
+    public string name;
+    public float weight;
+    public float length;
+    public int price;
+    public float xp;
+    public Sprite icon;
+}
+
+public class TrophyManager : MonoBehaviour
+{
+    public static TrophyManager Instance;
+
+    public GameObject catchScreen;
+    public TextMeshProUGUI nameText;
+    public TextMeshProUGUI weightText;
+    public TextMeshProUGUI lengthText;
+    public TextMeshProUGUI priceText;
+    public TextMeshProUGUI xpText;
+    public Image fishIcon;
+    public Transform fishModelParent;
+
+    public List<CaughtFish> inventory = new List<CaughtFish>();
+
+    void Awake() => Instance = this;
+
+    public void ShowCatch(FishData data, float weight)
+    {
+        float length = weight * Random.Range(18f, 28f);
+
+        CaughtFish caught = new CaughtFish
+        {
+            name = data.fishName,
+            weight = weight,
+            length = length,
+            price = Mathf.RoundToInt(data.sellPrice * (weight / data.maxWeight) * 1.2f),
+            xp = data.xpReward * (0.8f + weight / data.maxWeight),
+            icon = data.icon
+        };
+
+        inventory.Add(caught);
+
+        nameText.text = caught.name;
+        weightText.text = $"{caught.weight:F2} кг";
+        lengthText.text = $"{caught.length:F1} см";
+        priceText.text = $"+{caught.price} сер.";
+        xpText.text = $"+{caught.xp:F0} XP";
+        if (fishIcon) fishIcon.sprite = caught.icon;
+
+        if (fishModelParent.childCount > 0)
+            Destroy(fishModelParent.GetChild(0).gameObject);
+
+        if (data.fishPrefab != null)
+        {
+            var model = Instantiate(data.fishPrefab, fishModelParent);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one * 1.2f;
+        }
+
+        catchScreen.SetActive(true);
+    }
+
+    public void KeepFish()
+    {
+        catchScreen.SetActive(false);
+        FindObjectOfType<FishingController>().ResetFishing();
+    }
+
+    public void ReleaseFish()
+    {
+        if (inventory.Count > 0)
+            inventory.RemoveAt(inventory.Count - 1);
+
+        catchScreen.SetActive(false);
+        FindObjectOfType<FishingController>().ResetFishing();
+    }
+}

@@ -1,0 +1,281 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using System.Collections;
+using DG.Tweening;
+
+public class FishingController : MonoBehaviour
+{
+    [Header("References")]
+    public Transform rodTip;
+    public Transform floatTransform;
+    public LineRenderer lineRenderer;
+    public RodController rodController;
+    public FloatController floatController;
+    public AudioSource audioSource;
+
+    [Header("UI")]
+    public Slider castPowerSlider;
+    public Slider fightProgressSlider;
+    public GameObject castUI;
+    public GameObject fightUI;
+    public GameObject liftRodHint;
+    public RectTransform reelTouchZone;
+
+    [Header("Settings")]
+    public float maxCastDistance = 23f;
+    public float biteWaitMin = 3.2f;
+    public float biteWaitMax = 12f;
+    public float landingDistance = 3.5f;
+    public float reelSpeed = 1.9f;
+    public float baseFishPull = 0.65f;
+
+    [Header("Line")]
+    public int linePoints = 18;
+    public float lineSag = 0.55f;
+
+    [Header("Sounds")]
+    public AudioClip castSound;
+    public AudioClip splashSound;
+    public AudioClip biteSound;
+    public AudioClip reelSound;
+    public AudioClip liftSound;
+    public AudioClip catchSound;
+
+    private FishingState state = FishingState.Idle;
+    private float castPower;
+    private bool isHoldingCast;
+    private bool isReeling;
+    private float fightProgress;
+    private float distanceToFloat;
+    private BiteType currentBite;
+    private FishData currentFishData;
+    private GameObject spawnedFish;
+    private Vector3[] linePositions;
+    private float waterY = 0.04f;
+
+    void Start()
+    {
+        linePositions = new Vector3[linePoints];
+        lineRenderer.positionCount = linePoints;
+        fightProgressSlider.gameObject.SetActive(false);
+        liftRodHint.SetActive(false);
+        SetState(FishingState.Idle);
+
+        if (reelTouchZone != null)
+        {
+            var trigger = reelTouchZone.gameObject.GetComponent<EventTrigger>() ?? reelTouchZone.gameObject.AddComponent<EventTrigger>();
+
+            var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            down.callback.AddListener((_) => isReeling = true);
+            trigger.triggers.Add(down);
+
+            var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            up.callback.AddListener((_) => isReeling = false);
+            trigger.triggers.Add(up);
+
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener((_) => isReeling = false);
+            trigger.triggers.Add(exit);
+        }
+    }
+
+    void Update()
+    {
+        UpdateLine();
+        distanceToFloat = Vector3.Distance(transform.position, floatTransform.position);
+
+        switch (state)
+        {
+            case FishingState.Casting:  HandleCasting(); break;
+            case FishingState.Fighting: HandleFighting(); break;
+            case FishingState.Landing:  HandleLanding(); break;
+        }
+    }
+
+    public void OnCastPointerDown()
+    {
+        if (state != FishingState.Idle) return;
+        isHoldingCast = true;
+        castPower = 0f;
+        castPowerSlider.gameObject.SetActive(true);
+        SetState(FishingState.Casting);
+    }
+
+    public void OnCastPointerUp()
+    {
+        if (!isHoldingCast) return;
+        isHoldingCast = false;
+        castPowerSlider.gameObject.SetActive(false);
+        StartCoroutine(DoCast(Mathf.Clamp01(castPower)));
+    }
+
+    void HandleCasting()
+    {
+        if (isHoldingCast)
+        {
+            castPower += Time.deltaTime * 1.4f;
+            if (castPower > 1f) castPower = 0f;
+            castPowerSlider.value = castPower;
+        }
+    }
+
+    IEnumerator DoCast(float power)
+    {
+        rodController.PlayCast();
+        PlaySound(castSound);
+        yield return new WaitForSeconds(0.32f);
+
+        Vector3 target = transform.position + transform.forward * (8.5f + power * maxCastDistance);
+        target += Random.insideUnitSphere * 1.4f;
+        target.y = waterY;
+
+        yield return floatController.FlyTo(target, 1.05f + power * 0.15f);
+        PlaySound(splashSound);
+        Vibrate(30);
+
+        SetState(FishingState.WaitingBite);
+        yield return new WaitForSeconds(Random.Range(biteWaitMin, biteWaitMax));
+
+        float r = Random.value;
+        currentBite = r < 0.45f ? BiteType.Light : (r < 0.8f ? BiteType.Medium : BiteType.Heavy);
+        currentFishData = FishDatabase.Instance.GetRandomFish(currentBite);
+
+        floatController.StartBite(currentBite);
+        PlaySound(biteSound);
+        Vibrate(currentBite == BiteType.Heavy ? 80 : 45);
+
+        fightProgress = 0f;
+        fightProgressSlider.value = 0f;
+        fightUI.SetActive(true);
+        fightProgressSlider.gameObject.SetActive(true);
+        SetState(FishingState.Fighting);
+    }
+
+    void HandleFighting()
+    {
+        float pull = baseFishPull * currentFishData.pullMultiplier;
+        if (currentBite == BiteType.Light) pull *= 0.55f;
+        if (currentBite == BiteType.Heavy) pull *= 1.45f;
+
+        if (isReeling)
+        {
+            fightProgress += reelSpeed * Time.deltaTime;
+            fightProgress -= pull * Time.deltaTime * Random.Range(0.7f, 1.15f);
+            rodController.SetBend(0.75f + fightProgress * 0.25f);
+            floatController.PullTowards(transform.position, 3.1f);
+        }
+        else
+        {
+            fightProgress -= pull * 0.7f * Time.deltaTime;
+            rodController.SetBend(fightProgress * 0.5f);
+            floatController.PullTowards(transform.position, 0.35f);
+        }
+
+        fightProgress = Mathf.Clamp01(fightProgress);
+        fightProgressSlider.value = fightProgress;
+
+        if (distanceToFloat <= landingDistance && fightProgress > 0.5f)
+        {
+            SetState(FishingState.Landing);
+            liftRodHint.SetActive(true);
+            Vibrate(25);
+        }
+    }
+
+    void HandleLanding()
+    {
+        if (isReeling || Input.GetAxis("Vertical") > 0.5f)
+        {
+            StartCoroutine(LiftSequence());
+        }
+        else if (isReeling)
+        {
+            floatController.PullTowards(transform.position, 2.4f);
+            rodController.SetBend(0.9f);
+        }
+    }
+
+    IEnumerator LiftSequence()
+    {
+        liftRodHint.SetActive(false);
+        rodController.PlayLift();
+        PlaySound(liftSound);
+        Vibrate(50);
+
+        yield return floatController.LiftOutOfWater(1.65f);
+
+        if (currentFishData.fishPrefab != null && spawnedFish == null)
+        {
+            spawnedFish = Instantiate(currentFishData.fishPrefab, floatTransform);
+            spawnedFish.transform.localPosition = new Vector3(0f, -0.38f, 0f);
+            spawnedFish.transform.localRotation = Quaternion.Euler(-15f, 90f, 0f);
+        }
+
+        float t = 0f;
+        while (t < 1.1f)
+        {
+            t += Time.deltaTime;
+            floatController.PullTowards(transform.position, 4f);
+            rodController.SetBend(1f);
+            yield return null;
+        }
+
+        PlaySound(catchSound);
+        Vibrate(70);
+
+        float weight = Random.Range(currentFishData.minWeight, currentFishData.maxWeight);
+        TrophyManager.Instance.ShowCatch(currentFishData, weight);
+        SetState(FishingState.Caught);
+        fightUI.SetActive(false);
+    }
+
+    public void ResetFishing()
+    {
+        if (spawnedFish) Destroy(spawnedFish);
+        spawnedFish = null;
+        floatController.ResetFloat(rodTip.position);
+        rodController.ResetBend();
+        fightProgressSlider.gameObject.SetActive(false);
+        liftRodHint.SetActive(false);
+        SetState(FishingState.Idle);
+    }
+
+    void SetState(FishingState s)
+    {
+        state = s;
+        if (castUI) castUI.SetActive(s == FishingState.Idle || s == FishingState.Casting);
+    }
+
+    void UpdateLine()
+    {
+        if (lineRenderer == null || rodTip == null) return;
+
+        Vector3 start = rodTip.position;
+        Vector3 end = floatTransform.position;
+
+        for (int i = 0; i < linePoints; i++)
+        {
+            float t = i / (float)(linePoints - 1);
+            Vector3 pos = Vector3.Lerp(start, end, t);
+            float sag = Mathf.Sin(t * Mathf.PI) * lineSag;
+            float tension = (state == FishingState.Fighting || state == FishingState.Landing) ? fightProgress : 0.15f;
+            sag *= (1f - tension * 0.85f);
+            pos.y -= sag;
+            linePositions[i] = pos;
+        }
+        lineRenderer.SetPositions(linePositions);
+    }
+
+    void PlaySound(AudioClip clip)
+    {
+        if (audioSource && clip) audioSource.PlayOneShot(clip);
+    }
+
+    void Vibrate(long ms)
+    {
+#if UNITY_ANDROID || UNITY_IOS
+        Handheld.Vibrate();
+#endif
+    }
+}

@@ -418,7 +418,7 @@ namespace ChinaFishing
             slipRisk = 0f; lastTension = tension; slipWarned = false;
             Bite().Hook(hookedWeight);   // резкий загиб при подсечке, дальше рывки по весу рыбы
             SetState(FState.Вываживание);
-            Msg("Рыба на крючке! Удерживайте «Тянуть» и следите за натяжением.");
+            Msg("Рыба на крючке! Удерживайте палец внизу экрана, чтобы подматывать.");
             AudioManager.I?.Splash();
         }
 
@@ -691,7 +691,7 @@ namespace ChinaFishing
                 case FState.Замах: return "Отпустите кнопку для заброса";
                 case FState.Ожидание: return "Ожидание поклёвки…";
                 case FState.Поклёвка: return "КЛЮЁТ! Нажмите «Подсечка»";
-                case FState.Вываживание: return pullDir < 0 ? "Рыба тянет ВЛЕВО — отклоните джойстик вправо" : "Рыба тянет ВПРАВО — отклоните джойстик влево";
+                case FState.Вываживание: return "";
                 default: return "";
             }
         }

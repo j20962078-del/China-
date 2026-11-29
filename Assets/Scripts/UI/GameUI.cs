@@ -22,7 +22,8 @@ namespace ChinaFishing
         Text hudMoney, hudLevel, hudMsg, hudHint, hudBait, hudDist, hudDir, hudShopMoney, hudInvInfo, colHeader, setQualityInfo;
         Image xpFill, tensionMarker, staminaFill, powerFill, biteFill;
         Text menuMoney;
-        RectTransform tensionBox, staminaBox, powerBox, biteBox, joyArea;
+        RectTransform tensionBox, staminaBox, powerBox, biteBox, joyArea, reelZone, fightBar, fightFishMark;
+        Image fightFill;
         Button btnFish, btnCast, btnHook, btnReel, btnPull, btnStop, btnBait;
         RectTransform mapImgR, mapPlayer; RawImage mapImage;
         float msgTimer;
@@ -171,6 +172,23 @@ namespace ChinaFishing
             btnReel = B(hudR, "Тянуть\n(удерживать)", UIKit.Green, new Vector2(1, 0), new Vector2(-40, 200), new Vector2(340, 240), null, 44);
             var hr = btnReel.gameObject.AddComponent<HoldButton>();
             hr.down = () => FishingController.I.SetReeling(true); hr.up = () => FishingController.I.SetReeling(false);
+            // как в референсе: вместо кнопки «Тянуть» — большая невидимая зона подмотки внизу экрана и тонкая полоска прогресса
+            btnReel.gameObject.SetActive(false);
+            reelZone = UIKit.R("Зона подмотки", hudR);
+            reelZone.anchorMin = new Vector2(0.28f, 0f); reelZone.anchorMax = new Vector2(1f, 0.45f);
+            reelZone.offsetMin = reelZone.offsetMax = Vector2.zero;
+            var rzImg = reelZone.gameObject.AddComponent<Image>(); rzImg.color = new Color(1, 1, 1, 0f); rzImg.raycastTarget = true;
+            var hz = reelZone.gameObject.AddComponent<HoldButton>();
+            hz.down = () => FishingController.I.SetReeling(true); hz.up = () => FishingController.I.SetReeling(false);
+
+            fightBar = UIKit.R("Прогресс вываживания", hudR);
+            UIKit.At(fightBar, new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(1100, 8)); fightBar.pivot = new Vector2(0.5f, 0);
+            var fbg = UIKit.Img(fightBar, new Color(1, 1, 1, 0.35f)); UIKit.Stretch(fbg.rectTransform); fbg.raycastTarget = false;
+            fightFill = UIKit.Img(fightBar, new Color(0.25f, 0.85f, 0.35f, 1f)); fightFill.raycastTarget = false;
+            fightFill.rectTransform.anchorMin = Vector2.zero; fightFill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            fightFill.rectTransform.offsetMin = fightFill.rectTransform.offsetMax = Vector2.zero;
+            var fm = UIKit.Img(fightBar, Color.white); fm.raycastTarget = false; fm.sprite = HudRef.Circle;
+            fightFishMark = fm.rectTransform; fightFishMark.anchorMin = fightFishMark.anchorMax = new Vector2(0f, 0.5f); fightFishMark.sizeDelta = new Vector2(30, 30);
             btnBait = B(hudR, "Наживка", UIKit.Panel2, new Vector2(0.5f, 0), new Vector2(-130, 110), new Vector2(700, 80), () => CycleBait(), 28);
             btnBait.GetComponent<RectTransform>().pivot = new Vector2(0.5f, 0); btnBait.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, 100);
             hudBait = btnBait.GetComponentInChildren<Text>();
@@ -218,12 +236,14 @@ namespace ChinaFishing
             btnCast.gameObject.SetActive(s == FState.Готов || s == FState.Замах);
             btnHook.gameObject.SetActive(s == FState.Поклёвка);
             btnPull.gameObject.SetActive(s == FState.Ожидание);
-            btnReel.gameObject.SetActive(s == FState.Вываживание);
+            btnReel.gameObject.SetActive(false);
+            reelZone.gameObject.SetActive(s == FState.Вываживание);
+            fightBar.gameObject.SetActive(s == FState.Вываживание);
             btnBait.gameObject.SetActive(s == FState.Готов || s == FState.Ожидание);
-            tensionBox.gameObject.SetActive(s == FState.Вываживание);
-            staminaBox.gameObject.SetActive(s == FState.Вываживание);
-            hudDist.gameObject.SetActive(s == FState.Вываживание);
-            hudDir.gameObject.SetActive(s == FState.Вываживание);
+            tensionBox.gameObject.SetActive(false);
+            staminaBox.gameObject.SetActive(false);
+            hudDist.gameObject.SetActive(false);
+            hudDir.gameObject.SetActive(false);
             powerBox.gameObject.SetActive(s == FState.Замах);
             biteBox.gameObject.SetActive(s == FState.Поклёвка);
             joyArea.gameObject.SetActive(true);
@@ -267,12 +287,9 @@ namespace ChinaFishing
             if (f.state == FState.Поклёвка) biteFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(f.biteWindowLeft / 2f), 1);
             if (f.state == FState.Вываживание)
             {
-                float t = Mathf.Clamp01(f.tension / 1.5f);
-                tensionMarker.rectTransform.anchorMin = new Vector2(-0.2f, t); tensionMarker.rectTransform.anchorMax = new Vector2(1.2f, t);
-                tensionMarker.color = f.tension > 1f ? UIKit.Red : (f.tension < 0.25f ? Color.yellow : Color.white);
-                staminaFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(f.stamina), 1);
-                hudDist.text = "До рыбы: " + Mathf.Max(0, f.dist).ToString("0.0") + " м";
-                hudDir.text = f.pullDir < 0 ? "◄  РЫБА ТЯНЕТ ВЛЕВО" : "РЫБА ТЯНЕТ ВПРАВО  ►";
+                float prog = Mathf.Clamp01(1f - f.dist / Mathf.Max(1f, f.startDist));
+                fightFill.rectTransform.anchorMax = new Vector2(prog, 1f);
+                fightFishMark.anchorMin = fightFishMark.anchorMax = new Vector2(prog, 0.5f); fightFishMark.anchoredPosition = Vector2.zero;
             }
         }
 
@@ -975,7 +992,7 @@ namespace ChinaFishing
                        "• Подойдите к воде (мостки на юге озера) и нажмите «Рыбалка».\n" +
                        "• Выберите направление свайпом, удерживайте «Заброс» и отпустите в нужный момент.\n" +
                        "• Когда поплавок уйдёт под воду — сразу «ПОДСЕЧКА!».\n" +
-                       "• Удерживайте «Тянуть», следите за шкалой лески (держите зелёную зону). Когда рыба тянет в сторону — отклоняйте джойстик в обратную.\n" +
+                       "• Удерживайте палец внизу экрана, чтобы подматывать. Зелёная полоска внизу — прогресс вываживания. Когда рыба тянет в сторону — отклоняйте джойстик в обратную.\n" +
                        "• Улов можно продать или отпустить. На серебро покупайте снасти и наживки в Магазине, а рыбу из садка продавайте на Рынке или сдавайте в Кафе. Здания в деревне: подойдите и нажмите на маркер.";
             var tx = Label(box.transform, t, 34, new Vector2(0.5f, 1), new Vector2(0, -130), new Vector2(1200, 560), TextAnchor.UpperLeft); tx.rectTransform.pivot = new Vector2(0.5f, 1);
             B(box.transform, "Понятно, начать!", UIKit.Green, new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(600, 110), () => { PlayerPrefs.SetInt("tut_done", 1); PlayerPrefs.Save(); tutR.gameObject.SetActive(false); Inp.UiBlocking = false; }, 42).GetComponent<RectTransform>().pivot = new Vector2(0.5f, 0);

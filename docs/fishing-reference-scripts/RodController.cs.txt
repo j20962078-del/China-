@@ -1,0 +1,27 @@
+using UnityEngine;
+
+public class RodController : MonoBehaviour
+{
+    public Transform bendBone;
+    public float maxBendAngle = 42f;
+    public Animator animator;
+
+    private float currentBend;
+
+    public void SetBend(float amount)
+    {
+        currentBend = Mathf.Lerp(currentBend, Mathf.Clamp01(amount), Time.deltaTime * 9f);
+        if (bendBone != null)
+            bendBone.localRotation = Quaternion.Euler(currentBend * maxBendAngle, 0f, 0f);
+    }
+
+    public void PlayCast() => animator?.SetTrigger("Cast");
+    public void PlayLift() => animator?.SetTrigger("Lift");
+
+    public void ResetBend()
+    {
+        currentBend = 0f;
+        if (bendBone != null)
+            bendBone.localRotation = Quaternion.identity;
+    }
+}

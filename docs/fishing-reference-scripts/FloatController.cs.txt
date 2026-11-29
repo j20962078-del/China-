@@ -1,0 +1,81 @@
+using UnityEngine;
+using DG.Tweening;
+using System.Collections;
+
+public class FloatController : MonoBehaviour
+{
+    public float waterY = 0.04f;
+
+    private bool isBiting;
+    private BiteType biteType;
+    private Tween bobTween;
+    private Tween biteTween;
+
+    public IEnumerator FlyTo(Vector3 target, float duration)
+    {
+        transform.DOKill();
+        Vector3 start = transform.position;
+
+        Tween t = DOVirtual.Float(0f, 1f, duration, v =>
+        {
+            Vector3 pos = Vector3.Lerp(start, target, v);
+            pos.y += Mathf.Sin(v * Mathf.PI) * 4.3f;
+            transform.position = pos;
+        }).SetEase(Ease.OutQuad);
+
+        yield return t.WaitForCompletion();
+        transform.position = target;
+        StartIdleBob();
+    }
+
+    void StartIdleBob()
+    {
+        bobTween?.Kill();
+        bobTween = transform.DOMoveY(waterY + 0.03f, 1.6f)
+            .SetLoops(-1, LoopType.Yoyo)
+            .SetEase(Ease.InOutSine);
+    }
+
+    public void StartBite(BiteType type)
+    {
+        biteType = type;
+        isBiting = true;
+        bobTween?.Kill();
+
+        float intensity = type == BiteType.Heavy ? 1.5f : (type == BiteType.Medium ? 1f : 0.55f);
+        biteTween?.Kill();
+        biteTween = transform.DOShakePosition(999f, new Vector3(0.05f, 0.11f, 0.04f) * intensity, 25, 90f, false, true)
+            .SetLoops(-1);
+    }
+
+    public void PullTowards(Vector3 playerPos, float speed)
+    {
+        Vector3 dir = (playerPos - transform.position);
+        dir.y = 0f;
+        if (dir.magnitude > 0.08f)
+        {
+            transform.position += dir.normalized * speed * Time.deltaTime;
+            var pos = transform.position;
+            pos.y = waterY;
+            transform.position = pos;
+        }
+    }
+
+    public IEnumerator LiftOutOfWater(float height)
+    {
+        isBiting = false;
+        biteTween?.Kill();
+        bobTween?.Kill();
+
+        yield return transform.DOMoveY(transform.position.y + height, 0.7f)
+            .SetEase(Ease.OutCubic)
+            .WaitForCompletion();
+    }
+
+    public void ResetFloat(Vector3 handPos)
+    {
+        transform.DOKill();
+        isBiting = false;
+        transform.position = handPos;
+    }
+}

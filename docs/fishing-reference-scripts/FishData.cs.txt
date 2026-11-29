@@ -1,0 +1,30 @@
+using UnityEngine;
+
+[System.Serializable]
+public class FishData
+{
+    public string fishName;
+    public GameObject fishPrefab;
+    public float minWeight = 0.1f;
+    public float maxWeight = 2.5f;
+    public BiteType preferredBite = BiteType.Medium;
+    public float pullMultiplier = 1f;
+    public float xpReward = 10f;
+    public int sellPrice = 5;
+    public Sprite icon;
+}
+
+public class FishDatabase : MonoBehaviour
+{
+    public static FishDatabase Instance;
+    public FishData[] allFish;
+
+    void Awake() => Instance = this;
+
+    public FishData GetRandomFish(BiteType bite)
+    {
+        var suitable = System.Array.FindAll(allFish, f => f.preferredBite == bite);
+        if (suitable.Length == 0) suitable = allFish;
+        return suitable[Random.Range(0, suitable.Length)];
+    }
+}
