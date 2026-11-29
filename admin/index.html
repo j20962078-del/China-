@@ -90,7 +90,9 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   role_not_found:"Такой роли нет", last_owner:"Нельзя убрать последнего владельца",
   player_not_found:"Игрок не найден", bad_nickname:"Ник: 3–16 символов, буквы, цифры, _", reserved_nickname:"Этот ник зарезервирован",
   nickname_taken:"Ник уже занят", bad_level:"Уровень от 1 до 999", bad_xp:"Опыт не может быть отрицательным",
-  bad_duration:"Укажите срок больше нуля", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
+  bad_duration:"Укажите срок больше нуля",
+  wallet_not_initialized:"Кошелёк игрока ещё не создан: игрок должен зайти в обновлённую игру", insufficient_funds:"У игрока не хватает средств",
+  bad_amount:"Некорректная сумма", bad_mode:"Некорректное действие", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
 function toast(msg, ok=true){const t=$("toast");t.textContent=msg;t.className=ok?"ok":"err";
   clearTimeout(toast.h);toast.h=setTimeout(()=>t.className="hidden",3500)}
 function errText(e){const m=(e&&e.message)||String(e);return ERR[m]||m}
@@ -160,6 +162,8 @@ async function vPlayers(){
 }
 async function vPlayer(id){
   const p = await rpc("admin_player_get",{p_id:id});
+  const w = await rpc("admin_wallet_get",{p_id:id}).catch(()=>null);
+  const canCur = can("economy.currency");
   const canEdit=can("players.edit"), canBan=can("players.ban"), canMute=can("chat.mute");
   const act=async(fn,args,msg)=>{try{await rpc(fn,args);toast(msg);vPlayer(id)}catch(e){toast(errText(e),false)}};
   $("view").innerHTML = `<button class="btn sec sm" id="back">← К списку</button>
@@ -168,11 +172,22 @@ async function vPlayer(id){
    <div class="card"><div class="k">Уровень</div><div class="v">${esc(p.level)}</div></div>
    <div class="card"><div class="k">Опыт</div><div class="v">${esc(p.xp)}</div></div>
    <div class="card"><div class="k">Сообщений в чате</div><div class="v">${esc(p.chat_count)}</div></div>
-   <div class="card na"><div class="k">Серебро / золото</div><div class="v">нет данных (этап 2b)</div></div></div>
+   ${w&&w.initialized?`<div class="card"><div class="k">Серебро</div><div class="v">${esc(w.silver)}</div></div><div class="card"><div class="k">Золото</div><div class="v">${esc(w.gold)}</div></div>`
+    :`<div class="card na"><div class="k">Серебро / золото</div><div class="v">кошелёк не создан: игрок ещё не заходил в обновлённую игру</div></div>`}</div>
   <div class="card" style="margin-top:12px;color:var(--mute);font-size:13px">
    Email: ${esc(p.email)}<br>Регистрация: ${esc(fdt(p.created_at))}<br>Последний вход: ${esc(fdt(p.last_login))}<br>
    Бан: ${p.banned?(p.ban_permanent?"навсегда":"до "+esc(fdt(p.banned_until)))+" — "+esc(p.ban_reason):"нет"}<br>
    Мьют чата: ${p.muted?"до "+esc(fdt(p.chat_muted_until))+" — "+esc(p.chat_mute_reason):"нет"}</div>
+
+  ${canCur&&w&&w.initialized?`<h2>Валюта</h2><div class="card"><div class="row">
+    <div><label>Действие</label><select id="c_mode"><option value="add">Выдать</option><option value="take">Забрать</option><option value="set">Установить баланс</option></select></div>
+    <div><label>Серебро</label><input id="c_s" type="number" min="0" value="0"></div>
+    <div><label>Золото</label><input id="c_g" type="number" min="0" value="0"></div></div>
+    <label>Причина (обязательно)</label><input id="c_rs"><button class="btn" id="c_go">Применить</button></div>`:""}
+  ${w&&w.ledger&&w.ledger.length?`<h2>Последние операции с валютой</h2><div class="tw"><table><tr><th>Дата</th><th>Источник</th><th>Серебро</th><th>Золото</th><th>Баланс после</th><th>Причина</th></tr>
+    ${w.ledger.map(l=>`<tr><td>${esc(fdt(l.created_at))}</td><td>${esc(l.source)}${l.admin_email?" · "+esc(l.admin_email):""}</td>
+    <td>${l.delta_silver>0?"+":""}${esc(l.delta_silver)}</td><td>${l.delta_gold>0?"+":""}${esc(l.delta_gold)}</td>
+    <td>${esc(l.silver_after)} / ${esc(l.gold_after)}</td><td>${esc(l.reason)}</td></tr>`).join("")}</table></div>`:""}
   ${canEdit?`<h2>Изменить данные</h2><div class="card"><div class="row">
     <div><label>Ник</label><input id="e_nick" value="${esc(p.nickname)}"></div>
     <div><label>Уровень</label><input id="e_lvl" type="number" value="${esc(p.level)}"></div>
@@ -190,6 +205,10 @@ async function vPlayer(id){
   $("back").onclick=()=>open_("players");
   const v=x=>$(x).value;
   if(canEdit)$("e_go").onclick=()=>act("admin_player_update",{p_id:id,p_nickname:v("e_nick"),p_level:parseInt(v("e_lvl"),10),p_xp:parseInt(v("e_xp"),10),p_reason:v("e_rs")},"Сохранено");
+  if(canCur&&w&&w.initialized)$("c_go").onclick=()=>{
+    const m=v("c_mode");
+    if(m==="set"&&!confirm("Установить баланс игроку "+p.nickname+"? Старый баланс будет перезаписан."))return;
+    act("admin_wallet_adjust",{p_id:id,p_mode:m,p_silver:parseInt(v("c_s"),10)||0,p_gold:parseInt(v("c_g"),10)||0,p_reason:v("c_rs")},"Готово");};
   if(canBan){
     $("b_ban").onclick=()=>{if(confirm("Заблокировать игрока "+p.nickname+"?"))act("admin_player_ban",{p_id:id,p_hours:parseInt(v("b_h"),10)||null,p_permanent:v("b_perm")==="1",p_reason:v("b_rs")},"Игрок заблокирован")};
     $("b_unban").onclick=()=>act("admin_player_unban",{p_id:id,p_reason:v("b_rs")},"Блокировка снята");
