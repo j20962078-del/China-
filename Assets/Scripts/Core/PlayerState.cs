@@ -21,6 +21,7 @@ namespace ChinaFishing
         public List<CafeOrderSave> cafeOrders = new List<CafeOrderSave>();
         public int level = 1;
         public int xp = 0;
+        public int statsRev = 0;        // ревизия уровня/опыта, выданных из админ-панели
         public float posX = 0, posY = 0, posZ = 0;
         public bool hasPos = false;
         public string map = "";   // на какой карте сохранена позиция

@@ -20,6 +20,7 @@ namespace ChinaFishing
         public int level;
         public long xp;
         public string created_at;
+        public int stats_rev;
         public bool ban_permanent;
         public string banned_until;
         public string ban_reason;
@@ -186,7 +187,7 @@ namespace ChinaFishing
             GetToken(tok =>
             {
                 if (tok == null) { cb(false, LoggedIn); return; }
-                Http.Send("GET", "/rest/v1/profiles?select=player_no,nickname,level,xp,created_at,ban_permanent,banned_until,ban_reason&limit=1", null, tok, r =>
+                Http.Send("GET", "/rest/v1/profiles?select=player_no,nickname,level,xp,created_at,ban_permanent,banned_until,ban_reason,stats_rev&limit=1", null, tok, r =>
                 {
                     if (!r.ok) { cb(false, r.network); return; }
                     try

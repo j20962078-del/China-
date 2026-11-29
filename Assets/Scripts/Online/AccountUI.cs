@@ -34,6 +34,7 @@ namespace ChinaFishing
             BuildCanvas();
             var auth = AuthManager.Create();
             WalletSync.Create();
+            AccessSync.Create();
             if (!ServerConfig.IsConfigured) { Open(Scr.Offline); return; }
             Open(Scr.Login); // пока идёт проверка сессии — закрыто экраном входа
             if (!auth.LoggedIn) return;
@@ -312,7 +313,7 @@ namespace ChinaFishing
             {
                 float k = root.rect.width / Mathf.Max(1f, Screen.width);
                 chip.anchoredPosition = new Vector2(40 + Screen.safeArea.xMin * k, -30);
-                chipText.text = a.Nick + "  ·  ID " + a.PlayerNo + (a.Offline ? "  (офлайн)" : "");
+                chipText.text = a.Nick + "  ·  ID " + a.PlayerNo + (a.Offline ? "  (офлайн)" : "") + (AccessSync.I != null ? AccessSync.I.BadgeText() : "");
             }
         }
     }
