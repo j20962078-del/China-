@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>China Fishing — Админ-панель</title>
+<style>
+:root{--bg:#0b0f17;--panel:#131a26;--panel2:#1a2333;--line:#26324a;--text:#e6ebf5;--mute:#8a97b1;--acc:#3b82f6;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+#login{max-width:360px;margin:12vh auto;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+h1{font-size:20px;margin:0 0 16px}
+label{display:block;color:var(--mute);font-size:13px;margin:12px 0 4px}
+input,select{width:100%;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+.btn{padding:10px 14px;background:var(--acc);border:0;border-radius:8px;cursor:pointer;font-weight:600;margin-top:14px}
+.btn.sec{background:var(--panel2);border:1px solid var(--line)}
+.btn.bad{background:var(--bad)}
+.btn.sm{padding:6px 10px;margin:0;font-size:13px}
+#app{display:flex;min-height:100vh}
+#side{width:250px;background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;overflow-y:auto;flex-shrink:0}
+#side .brand{font-weight:700;padding:6px 10px 12px}
+.nav{display:block;width:100%;text-align:left;padding:9px 10px;margin:2px 0;background:none;border:0;border-radius:8px;cursor:pointer;color:var(--text)}
+.nav:hover{background:var(--panel2)}.nav.act{background:var(--acc)}
+.nav.off{color:var(--mute);cursor:default}.nav.off:hover{background:none}
+.nav small{float:right;color:var(--mute);font-size:11px}
+#main{flex:1;min-width:0;padding:18px;padding-bottom:60px}
+#top{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+#top .sp{flex:1}
+#burger{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card .v{font-size:26px;font-weight:700;margin-top:4px}.card .k{color:var(--mute);font-size:13px}
+.card.na .v{font-size:14px;color:var(--mute);font-weight:400}
+.tw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{color:var(--mute);font-weight:600}
+h2{font-size:17px;margin:20px 0 10px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:10px 16px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);z-index:9;max-width:90vw}
+#toast.ok{border-color:var(--ok)}#toast.err{border-color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:140px}.row .btn{flex:0 0 auto;margin-top:0}
+pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--mute)}
+@media(max-width:800px){
+ #side{position:fixed;z-index:5;inset:0 auto 0 0;transform:translateX(-100%);transition:.2s;width:80%;max-width:300px}
+ #side.open{transform:none}#burger{display:inline-block;margin:0}
+}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>China Fishing — вход</h1>
+  <label>Email администратора</label><input id="em" type="email" autocomplete="username">
+  <label>Пароль</label><input id="pw" type="password" autocomplete="current-password">
+  <button class="btn" id="go" style="width:100%">Войти</button>
+  <div id="lerr" style="color:var(--bad);margin-top:10px"></div>
+</div>
+
+<div id="app" class="hidden">
+  <aside id="side">
+    <div class="brand">🎣 China Fishing<br><small style="color:var(--mute)">Админ-панель</small></div>
+    <div id="menu"></div>
+  </aside>
+  <div id="main">
+    <div id="top">
+      <button class="btn sec sm" id="burger">☰</button>
+      <b id="title"></b><span class="sp"></span>
+      <span id="who" style="color:var(--mute);font-size:13px"></span>
+      <button class="btn sec sm" id="out">Выйти</button>
+    </div>
+    <div id="view"></div>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Публичные значения (те же, что в server_config.json игры). service_role сюда НЕЛЬЗЯ.
+const SUPABASE_URL = "https://hmytyahtfkdxvfrjyrpe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_f37eTs412Vyt4fyfmDwe1w_rxTGY2qQ";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me = null;
+
+const ERR = {forbidden:"Нет прав на это действие", reason_required:"Укажите причину",
+  user_not_found:"Пользователь с таким email не найден (сначала создайте его в Supabase → Authentication)",
+  role_not_found:"Такой роли нет", last_owner:"Нельзя убрать последнего владельца", not_admin:"Это не администратор"};
+function toast(msg, ok=true){const t=$("toast");t.textContent=msg;t.className=ok?"ok":"err";
+  clearTimeout(toast.h);toast.h=setTimeout(()=>t.className="hidden",3500)}
+function errText(e){const m=(e&&e.message)||String(e);return ERR[m]||m}
+async function rpc(name,args){const {data,error}=await sb.rpc(name,args||{});if(error)throw error;return data}
+
+// Разделы: perm — нужное право; stage — этап, в котором раздел появится
+const SECTIONS = [
+ {id:"dash",t:"Главная",perm:"dashboard.view",fn:vDash},
+ {id:"players",t:"Игроки",stage:2},{id:"testers",t:"Тестовые аккаунты",stage:3},{id:"statuses",t:"Права и статусы",stage:3},
+ {id:"fish",t:"Рыбы",stage:4},{id:"economy",t:"Экономика",stage:4},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
+ {id:"shop",t:"Магазин и товары",stage:5},{id:"tackle",t:"Снасти",stage:6},{id:"baits",t:"Приманки и прикормки",stage:6},
+ {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:2},{id:"quests",t:"Задания и достижения",stage:9},
+ {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
+ {id:"server",t:"Сервер",stage:11},
+ {id:"audit",t:"Логи",perm:"audit.view",fn:vAudit},
+ {id:"admins",t:"Администраторы",perm:"admins.manage",fn:vAdmins},
+];
+const can = p => me && (me.permissions.includes("*") || me.permissions.includes(p));
+
+function buildMenu(){
+  $("menu").innerHTML = SECTIONS.map(s=>{
+    if(s.fn && can(s.perm)) return `<button class="nav" data-id="${s.id}">${esc(s.t)}</button>`;
+    if(s.fn) return "";
+    return `<button class="nav off" disabled>${esc(s.t)}<small>этап ${s.stage}</small></button>`;
+  }).join("");
+  document.querySelectorAll(".nav[data-id]").forEach(b=>b.onclick=()=>{open_(b.dataset.id);$("side").classList.remove("open")});
+}
+function open_(id){
+  const s=SECTIONS.find(x=>x.id===id);
+  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("act",b.dataset.id===id));
+  $("title").textContent=s.t;$("view").innerHTML="Загрузка…";
+  s.fn().catch(e=>{$("view").innerHTML=`<div class="card" style="border-color:var(--bad)">${esc(errText(e))}</div>`});
+}
+
+async function vDash(){
+  const d = await rpc("admin_dashboard");
+  const c=(k,v)=>`<div class="card"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`;
+  const na=(k,st)=>`<div class="card na"><div class="k">${k}</div><div class="v">нет данных (этап ${st})</div></div>`;
+  $("view").innerHTML = `<div class="grid">
+    ${c("Игроков всего",d.players_total)}${c("Онлайн (последние 5 мин)",d.players_online)}
+    ${c("Заходили сегодня",d.players_today)}${c("Новые регистрации сегодня",d.new_today)}
+    ${c("Средний уровень",d.avg_level)}${c("Сообщений в чате сегодня",d.chat_today)}
+    ${c("Администраторов",d.admins_total)}${c("База данных",d.db_ok?"работает":"ошибка")}
+    ${na("Пойманная рыба",4)}${na("Покупки и оборот валюты",5)}${na("Тестировщики",3)}${na("Заблокированные",2)}
+  </div>
+  <p style="color:var(--mute);font-size:13px">Время сервера: ${esc(new Date(d.server_time).toLocaleString("ru-RU"))}.
+  «Онлайн» считается по последней отметке активности в профиле: она обновляется при входе, пока клиент не шлёт регулярные отметки (будет доработано вместе с этапом 2).</p>`;
+}
+
+async function vAudit(){
+  const rows = await rpc("admin_audit_list",{p_limit:100,p_offset:0});
+  $("view").innerHTML = `<div class="tw"><table><tr><th>Дата</th><th>Админ</th><th>Действие</th><th>Объект</th><th>Было → стало</th><th>Причина</th><th>Итог</th></tr>
+  ${rows.map(r=>`<tr><td>${esc(new Date(r.created_at).toLocaleString("ru-RU"))}</td><td>${esc(r.admin_email)}</td><td>${esc(r.action)}</td>
+  <td>${esc(r.object_type)} ${esc(r.object_id)}</td><td><pre>${esc(JSON.stringify(r.old_value))} → ${esc(JSON.stringify(r.new_value))}</pre></td>
+  <td>${esc(r.reason)}</td><td>${esc(r.result)}</td></tr>`).join("")||`<tr><td colspan="7">Записей пока нет</td></tr>`}
+  </table></div>`;
+}
+
+async function vAdmins(){
+  const [list, roles] = await Promise.all([rpc("admin_list_admins"), rpc("admin_roles_list")]);
+  const opts = roles.map(r=>`<option value="${esc(r.role)}">${esc(r.title)} (${esc(r.role)})</option>`).join("");
+  $("view").innerHTML = `<div class="tw"><table><tr><th>Email</th><th>Роль</th><th>Добавлен</th><th></th></tr>
+  ${list.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.role)}</td><td>${esc(new Date(a.created_at).toLocaleDateString("ru-RU"))}</td>
+  <td><button class="btn bad sm" data-rm="${esc(a.user_id)}" data-em="${esc(a.email)}">Убрать</button></td></tr>`).join("")}</table></div>
+  <h2>Назначить роль</h2>
+  <div class="card"><div class="row">
+   <div><label>Email (аккаунт уже должен существовать)</label><input id="a_em" type="email"></div>
+   <div><label>Роль</label><select id="a_role">${opts}</select></div>
+   <div><label>Причина</label><input id="a_rs"></div>
+   <button class="btn" id="a_go">Назначить</button></div></div>`;
+  $("a_go").onclick=async()=>{try{
+    await rpc("admin_set_admin",{p_email:$("a_em").value,p_role:$("a_role").value,p_reason:$("a_rs").value});
+    toast("Сохранено");vAdmins()}catch(e){toast(errText(e),false)}};
+  document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
+    const rs=prompt("Убрать администратора "+b.dataset.em+"? Укажите причину:");if(!rs)return;
+    try{await rpc("admin_remove_admin",{p_user:b.dataset.rm,p_reason:rs});toast("Администратор убран");vAdmins()}catch(e){toast(errText(e),false)}});
+}
+
+async function enter(){
+  me = await rpc("admin_me");
+  if(!me){await sb.auth.signOut();$("lerr").textContent="У этого аккаунта нет доступа к админ-панели";return false}
+  $("login").classList.add("hidden");$("app").classList.remove("hidden");
+  $("who").textContent=me.title;buildMenu();open_("dash");return true;
+}
+$("go").onclick=async()=>{
+  $("lerr").textContent="";
+  const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+  if(error){$("lerr").textContent="Неверный email или пароль";return}
+  try{await enter()}catch(e){$("lerr").textContent=errText(e)}
+};
+$("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
+$("burger").onclick=()=>$("side").classList.toggle("open");
+sb.auth.getSession().then(({data})=>{if(data.session)enter().catch(()=>{})});
+</script>
+</body>
+</html>
