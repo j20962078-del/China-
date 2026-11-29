@@ -47,6 +47,7 @@ public class FishFight : MonoBehaviour
     Vector3[][] origNormals;
     int frameCount;
     float zMin, zMax, length;
+    float worldLength;   // длина рыбы в метрах (с учётом масштаба модели)
     [Header("Модель")]
     public Transform visualRoot;                  // дочерний объект с мешем рыбы; если пусто - первый ребёнок (или сам объект)
     Transform visual;
@@ -104,6 +105,7 @@ public class FishFight : MonoBehaviour
             }
         }
         length = Mathf.Max(0.01f, zMax - zMin);
+        worldLength = length * Mathf.Abs(visual.localScale.z);
         CreateBuiltinSplash();
         SetHooked(hooked);
     }
@@ -130,7 +132,7 @@ public class FishFight : MonoBehaviour
                 stateTimer = Random.Range(struggleTime.x, struggleTime.y);
                 splashTimer = 0.1f; break;
             case State.Jump:
-                float h = Mathf.Clamp(length * 0.7f, 0.12f, 0.9f) * Mathf.Lerp(0.8f, 1.2f, Random.value);
+                float h = Mathf.Clamp(worldLength * 0.7f, 0.12f, 0.9f) * Mathf.Lerp(0.8f, 1.2f, Random.value);
                 // если рыба глубже воды, добавляем глубину: она должна подняться до воды и ещё на высоту h
                 float depth = Mathf.Max(0f, waterLevel - transform.position.y);
                 jumpVel = Mathf.Sqrt(2f * G * (h + depth));
@@ -174,7 +176,7 @@ public class FishFight : MonoBehaviour
                 targetFreq = struggleFrequency * Mathf.Lerp(0.7f, 1.2f, Mathf.Clamp01(fightStrength / 2f));
                 yawAmp = 22f * fightStrength;
                 rollAmp = 25f * fightStrength;
-                jitter = 0.02f * fightStrength * length;
+                jitter = 0.02f * fightStrength * worldLength;
 
                 // резкая смена изгиба вбок (рыба «дёргается»)
                 bendTimer -= dt;
@@ -189,8 +191,8 @@ public class FishFight : MonoBehaviour
                 if (splashTimer <= 0 && fightStrength > 0.2f)
                 {
                     splashTimer = splashAtSurfaceInterval * Random.Range(0.6f, 1.4f);
-                    if (Mathf.Abs(transform.position.y - waterLevel) < length * 0.6f)
-                        Splash(SurfacePoint() + Random.insideUnitSphere * length * 0.2f, 0.5f);
+                    if (Mathf.Abs(transform.position.y - waterLevel) < worldLength * 0.6f)
+                        Splash(SurfacePoint() + Random.insideUnitSphere * worldLength * 0.2f, 0.5f);
                 }
 
                 stateTimer -= dt;
