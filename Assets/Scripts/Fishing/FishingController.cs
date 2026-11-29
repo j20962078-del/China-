@@ -549,11 +549,11 @@ namespace ChinaFishing
         void Vibrate(int times)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            Handheld.Vibrate();
+            Haptics.Vibrate(times > 1 ? 130 : 60);
             if (times > 1) Invoke(nameof(VibOnce), 0.3f);
 #endif
         }
-        void VibOnce() { Handheld.Vibrate(); }
+        void VibOnce() { Haptics.Vibrate(130); }
 
         void LoseFish(string why)
         {
@@ -696,7 +696,7 @@ namespace ChinaFishing
             float wr = hooked != null ? hookedWeight / Mathf.Max(0.1f, hooked.maxW) : 0.3f;
             biteKind = wr < 0.25f ? BiteKind.Лёгкая : (wr < 0.6f ? BiteKind.Средняя : BiteKind.Тяжёлая);
             AudioManager.I?.Bite();
-            Vibrate(biteKind == BiteKind.Тяжёлая ? 2 : 1);
+            if (biteKind == BiteKind.Тяжёлая) Vibrate(2); else Haptics.Vibrate(biteKind == BiteKind.Лёгкая ? 35 : 70);   // сила вибрации зависит от типа поклёвки
             SetState(FState.Поклёвка);
             Bite().Nibble(biteKind == BiteKind.Лёгкая ? 0.9f : (biteKind == BiteKind.Средняя ? 1.6f : 2.6f));
             Msg("Клюёт! Быстро нажмите «Подсечка»!");
