@@ -29,6 +29,8 @@ namespace ChinaFishing
         float msgTimer;
         bool hudVisible;
         Button[] qualBtns = new Button[3];
+        CanvasGroup setCg; RectTransform setBox; Coroutine setAnim; bool setClosing; Button worldTimeBtn;
+        const float SetAnimTime = 0.22f, SetAnimScale = 0.92f;
         Slider[] sliders = new Slider[3];
 
         // ---------------- ПОСТРОЕНИЕ ----------------
@@ -56,6 +58,7 @@ namespace ChinaFishing
             UIManager.Create(this);   // окна зданий: Магазин, Рынок, Кафе
             HideAllPanels();
             Game.Changed += Refresh;
+            StartCoroutine(ApplySavedAtmosphere());
             var f = FishingController.I;
             f.OnMessage += Toast; f.OnCatch += ShowResult; f.OnStateChanged += RefreshHud;
         }
@@ -352,6 +355,8 @@ namespace ChinaFishing
 
         void Open(RectTransform panel, bool fromHud)
         {
+            if (setAnim != null) { StopCoroutine(setAnim); setAnim = null; }
+            setClosing = false;
             HideAllPanels();
             menuR.gameObject.SetActive(false);
             panel.gameObject.SetActive(true);
@@ -363,7 +368,7 @@ namespace ChinaFishing
             else if (panel == invR) RebuildInv();
             else if (panel == colR) { RebuildCol(); }
             else if (panel == mapR) RebuildMap();
-            else if (panel == setR) { RefreshSettings(); SetSettingsTab(setTab); }
+            else if (panel == setR) { RefreshSettings(); SetSettingsTab(setTab); setAnim = StartCoroutine(AnimateSettings(true)); }
         }
 
         public void Back()
@@ -371,7 +376,20 @@ namespace ChinaFishing
             if (UIManager.I != null && UIManager.I.IsOpen) { UIManager.I.Close(); return; }
             if (currentPanel == null) return;
             if (currentPanel == shopR && shopDlg != null && shopDlg.gameObject.activeSelf) { shopDlg.gameObject.SetActive(false); return; }
-            if (currentPanel == setR) Game.Save();
+            if (currentPanel == setR)
+            {
+                if (setClosing) return;
+                Game.Save();
+                setClosing = true;
+                if (setAnim != null) StopCoroutine(setAnim);
+                setAnim = StartCoroutine(AnimateSettings(false));
+                return;
+            }
+            FinishBack();
+        }
+
+        void FinishBack()
+        {
             Time.timeScale = 1f;
             HideAllPanels();
             FishPreview.SetAllActive(false);
@@ -888,6 +906,8 @@ namespace ChinaFishing
         void BuildSettings()
         {
             RectTransform area; setR = MakePanel("Настройки", out area);
+            setCg = setR.gameObject.AddComponent<CanvasGroup>();
+            setBox = setR.GetChild(1) as RectTransform;
             setPage = UIKit.R("Страница настроек", area); UIKit.Stretch(setPage);
             var cr = UIKit.R("Страница крафта", area); UIKit.Stretch(cr); BuildCraft(cr);
             skillPage = UIKit.R("Страница навыков", area); UIKit.Stretch(skillPage); BuildSkills(skillPage);
@@ -918,14 +938,25 @@ namespace ChinaFishing
                 int k = i;
                 weatherBtns[i] = B(c, wn[i], UIKit.Panel2, new Vector2(0, 1), new Vector2(1300, -100 - i * 95), new Vector2(420, 80), () =>
                 {
-                    if (Atmosphere.I != null) Atmosphere.I.SetRain(k == 0 ? Atmosphere.RainMode.Auto : k == 1 ? Atmosphere.RainMode.On : Atmosphere.RainMode.Off);
-                    RefreshSettings();
+                    Game.S.weatherMode = k;
+                    if (Atmosphere.I != null) Atmosphere.I.SetRain((Atmosphere.RainMode)k);
+                    Game.Save(); RefreshSettings();
                 }, 32);
             }
             Label(c, "Время суток", 38, new Vector2(0, 1), new Vector2(1300, -400), new Vector2(420, 70), TextAnchor.MiddleLeft);
-            timeSlider = UIKit.MakeSlider(c, 0.4f, v => { if (Atmosphere.I != null) Atmosphere.I.SetHour(v * 24f); });
+            timeSlider = UIKit.MakeSlider(c, 0.4f, v =>
+            {
+                Game.S.timeManual = true; Game.S.timeHour = v * 24f;
+                if (Atmosphere.I != null) Atmosphere.I.SetHour(v * 24f);
+                RefreshWorldTimeBtn();
+            });
             UIKit.At(timeSlider.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1300, -480), new Vector2(420, 70));
-            B(c, "Время мира", UIKit.Panel2, new Vector2(0, 1), new Vector2(1300, -570), new Vector2(420, 80), () => { if (Atmosphere.I != null) Atmosphere.I.ResetTime(); RefreshSettings(); }, 32);
+            worldTimeBtn = B(c, "Время мира", UIKit.Panel2, new Vector2(0, 1), new Vector2(1300, -570), new Vector2(420, 80), () =>
+            {
+                Game.S.timeManual = false;
+                if (Atmosphere.I != null) Atmosphere.I.ResetTime();
+                Game.Save(); RefreshSettings();
+            }, 32);
             B(c, "Сбросить прогресс", UIKit.Red, new Vector2(0, 1), new Vector2(0, -600), new Vector2(520, 90), () => ConfirmReset(), 36);
             Label(c, "China Fishing · версия 0.6", 28, new Vector2(0, 0), new Vector2(0, 0), new Vector2(900, 50), TextAnchor.MiddleLeft, UIKit.Gray);
         }
@@ -937,7 +968,7 @@ namespace ChinaFishing
         {
             if (!resetArmed) { resetArmed = true; Toast("Нажмите «Сбросить прогресс» ещё раз, чтобы стереть сохранение."); StartCoroutine(Disarm()); return; }
             if (FishingController.I != null && FishingController.I.state != FState.Нет) FishingController.I.StopFishing();
-            Game.ResetProgress(); Game.ApplyQuality(); AudioManager.I?.ApplyVolumes();
+            Game.ResetProgress(); Game.ApplyQuality(); AudioManager.I?.ApplyVolumes(); StartCoroutine(ApplySavedAtmosphere());
             resetArmed = false; Toast("Прогресс сброшен (старое сохранение сохранено копией на устройстве)."); RefreshSettings(); RefreshStats();
         }
         System.Collections.IEnumerator Disarm() { yield return new WaitForSecondsRealtime(4f); resetArmed = false; }
@@ -945,6 +976,66 @@ namespace ChinaFishing
         {
             foreach (var id in new[] { "rod_start", "reel_basic", "line_015", "hook_s", "float_basic", "sinker_s", "rig_float" }) Game.S.owned.Add(id);
             Game.AddItem("worm", 15); Game.AddItem("bread", 10);
+        }
+
+        void RefreshWorldTimeBtn()
+        {
+            if (worldTimeBtn != null) worldTimeBtn.GetComponent<Image>().color = (Game.S != null && !Game.S.timeManual) ? UIKit.Accent : UIKit.Panel2;
+        }
+
+        // Применяет сохранённые погоду и время суток к миру (ждёт, пока мир и сохранение появятся)
+        System.Collections.IEnumerator ApplySavedAtmosphere()
+        {
+            float wait = 0f;
+            while ((Atmosphere.I == null || Game.S == null) && wait < 15f) { wait += Time.unscaledDeltaTime; yield return null; }
+            if (Atmosphere.I == null || Game.S == null) yield break;
+            Atmosphere.I.SetRain((Atmosphere.RainMode)Mathf.Clamp(Game.S.weatherMode, 0, 2));
+            if (Game.S.timeManual) Atmosphere.I.SetHour(Game.S.timeHour); else Atmosphere.I.ResetTime();
+            RefreshSettings();
+        }
+
+        // Плавное появление (прозрачность + лёгкое «подпрыгивание») и исчезновение окна «Настройки».
+        // Работает на неотмасштабированном времени, потому что игра на паузе.
+        System.Collections.IEnumerator AnimateSettings(bool open)
+        {
+            if (setCg == null || setBox == null) { if (!open) { setClosing = false; FinishBack(); } yield break; }
+            setCg.blocksRaycasts = false;
+            float t = 0f;
+            Vector3 small = Vector3.one * SetAnimScale;
+            if (open) { setCg.alpha = 0f; setBox.localScale = small; }
+            while (t < 1f)
+            {
+                t += Time.unscaledDeltaTime / SetAnimTime;
+                float k = Mathf.Clamp01(t);
+                if (open)
+                {
+                    setCg.alpha = k;
+                    setBox.localScale = Vector3.LerpUnclamped(small, Vector3.one, EaseOutBack(k));
+                }
+                else
+                {
+                    setCg.alpha = 1f - k;
+                    setBox.localScale = Vector3.Lerp(Vector3.one, small, k);
+                }
+                yield return null;
+            }
+            setAnim = null;
+            if (open)
+            {
+                setCg.alpha = 1f; setBox.localScale = Vector3.one; setCg.blocksRaycasts = true;
+            }
+            else
+            {
+                setCg.alpha = 1f; setBox.localScale = Vector3.one; setCg.blocksRaycasts = true;
+                setClosing = false;
+                FinishBack();
+            }
+        }
+
+        static float EaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            return 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
         }
 
         void RefreshSettings()
@@ -957,6 +1048,7 @@ namespace ChinaFishing
                 for (int i = 0; i < 3; i++) if (weatherBtns[i] != null) weatherBtns[i].GetComponent<Image>().color = i == wm ? UIKit.Accent : UIKit.Panel2;
                 if (timeSlider != null) timeSlider.SetValueWithoutNotify(Atmosphere.I.hour / 24f);
             }
+            RefreshWorldTimeBtn();
             string[] info = { "Низкое: без теней, минимум травы и деревьев, 30 кадров/с — для слабых телефонов.", "Среднее: жёсткие тени, умеренная трава, 45 кадров/с.", "Высокое: мягкие тени, густая трава, 60 кадров/с." };
             setQualityInfo.text = info[Mathf.Clamp(Game.S.quality, 0, 2)] + "\nИзменение растительности применится при следующем запуске.";
         }

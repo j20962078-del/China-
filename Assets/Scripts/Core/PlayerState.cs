@@ -32,6 +32,9 @@ namespace ChinaFishing
                       floatId = "float_basic", sinker = "sinker_s", rig = "rig_float", bait = "worm";
         public float volMaster = 0.8f, volMusic = 0.5f, volEffects = 0.8f;
         public int quality = 1; // 0 низкое, 1 среднее, 2 высокое
+        public int weatherMode = 0;     // 0 как в мире, 1 дождь, 2 ясно
+        public bool timeManual = false; // true — время суток выставлено ползунком
+        public float timeHour = 17f;    // выбранный час 0..24 (если timeManual)
         public int totalCaught = 0;
         public int purchases = 0;
         public int casts = 0;           // всего забросов
@@ -137,6 +140,9 @@ namespace ChinaFishing
             s.level = Mathf.Clamp(s.level, 1, 99);
             s.xp = Mathf.Max(0, s.xp);
             s.quality = Mathf.Clamp(s.quality, 0, 2);
+            s.weatherMode = Mathf.Clamp(s.weatherMode, 0, 2);
+            if (float.IsNaN(s.timeHour) || float.IsInfinity(s.timeHour)) s.timeHour = 17f;
+            s.timeHour = Mathf.Clamp(s.timeHour, 0f, 24f);
             s.volMaster = Clamp01(s.volMaster, 0.8f); s.volMusic = Clamp01(s.volMusic, 0.5f); s.volEffects = Clamp01(s.volEffects, 0.8f);
             s.totalCaught = Mathf.Max(0, s.totalCaught); s.purchases = Mathf.Max(0, s.purchases); s.casts = Mathf.Max(0, s.casts);
             s.groundbaitLeft = Mathf.Clamp(s.groundbaitLeft, 0, 50); s.crafted = Mathf.Max(0, s.crafted);
