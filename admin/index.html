@@ -93,6 +93,11 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   bad_duration:"Укажите срок больше нуля",
   wallet_not_initialized:"Кошелёк игрока ещё не создан: игрок должен зайти в обновлённую игру", insufficient_funds:"У игрока не хватает средств",
   bad_amount:"Некорректная сумма",
+  bad_fish_id:"ID рыбы: 2–30 символов, латиница в нижнем регистре, цифры, _", fish_fields_required:"Заполните все поля рыбы",
+  bad_bait_id:"ID наживки: латиница в нижнем регистре, цифры, _", nothing_changed:"Ничего не изменено",
+  forbidden_prices:"Нет права менять цены (нужна роль с правом «цены»)", fish_not_found:"Рыба не найдена",
+  fish_builtin:"Рыбу из игры нельзя удалить, её можно отключить", bad_percent:"Процент от −90 до 1000, не 0, и итоговый коэффициент 0.01–100",
+  bad_mult:"Коэффициент от 0.01 до 100",
   bad_status_id:"ID статуса: 2–24 символа, латиница в нижнем регистре, цифры, _", bad_title:"Название: 1–40 символов",
   bad_color:"Цвет в формате #RRGGBB", bad_perm_key:"Ключ права: 2–40 символов, латиница в нижнем регистре, цифры, точка, _",
   status_not_found:"Такого статуса нет", not_granted:"Этот статус у игрока не выдан", bad_list:"Список ID: от 1 до 500 номеров", bad_mode:"Некорректное действие", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
@@ -105,7 +110,7 @@ async function rpc(name,args){const {data,error}=await sb.rpc(name,args||{});if(
 const SECTIONS = [
  {id:"dash",t:"Главная",perm:"dashboard.view",fn:vDash},
  {id:"players",t:"Игроки",perm:"players.view",fn:vPlayers},{id:"testers",t:"Тестовые аккаунты",perm:"statuses.grant",fn:vTesters},{id:"statuses",t:"Права и статусы",perm:"statuses.grant",fn:vStatuses},
- {id:"fish",t:"Рыбы",stage:4},{id:"economy",t:"Экономика",stage:4},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
+ {id:"fish",t:"Рыбы",perm:"fish.view",fn:vFish},{id:"economy",t:"Экономика",perm:"economy.prices",fn:vEconomy},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
  {id:"shop",t:"Магазин и товары",stage:5},{id:"tackle",t:"Снасти",stage:6},{id:"baits",t:"Приманки и прикормки",stage:6},
  {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
  {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
@@ -327,6 +332,78 @@ async function accessBlock(id){
        $("x_go").onclick=async()=>{try{await rpc("admin_status_grant",{p_user:id,p_status:$("x_st").value,p_days:parseInt($("x_days").value,10)||null,p_reason:$("x_rs").value});toast("Статус выдан");done()}catch(er){toast(errText(er),false)}};
        $("o_go").onclick=async()=>{const m=$("o_mode").value;try{await rpc("admin_player_perm_set",{p_user:id,p_perm:$("o_perm").value.trim(),p_allowed:m==="n"?null:m==="1",p_reason:$("o_rs").value});toast("Готово");done()}catch(er){toast(errText(er),false)}};
      }}};
+}
+
+const RAR=["Обычная","Необычная","Редкая","Легендарная"];
+async function vFish(){
+  const d=await rpc("admin_fish_list"); const ed=can("fish.edit");
+  $("view").innerHTML=`${ed?`<button class="btn" id="f_new">+ Новая рыба</button>`:""}
+  <p style="color:var(--mute);font-size:13px">Общий коэффициент цен: ×${esc(d.global_mult)}. Цена в таблице — итоговая за кг (цена × коэффициент рыбы × общий).</p>
+  <div class="tw"><table><tr><th>Рыба</th><th>Редкость</th><th>Вес, кг</th><th>Цена/кг</th><th>Спавн</th><th>Статус</th><th></th></tr>
+  ${d.fish.map(f=>`<tr><td><b>${esc(f.name)}</b><br><small style="color:var(--mute)">${esc(f.id)}${f.is_custom?" · из панели":""}</small></td>
+   <td>${esc(RAR[f.rarity])}</td><td>${esc(f.min_weight)}–${esc(f.max_weight)}</td>
+   <td>${esc(f.effective_price)}<br><small style="color:var(--mute)">${esc(f.price_per_kg)} × ${esc(f.price_mult)}</small></td>
+   <td>${esc(f.spawn_weight)}</td><td>${f.enabled?"включена":"<b style='color:var(--warn)'>отключена</b>"}</td>
+   <td><button class="btn sec sm" data-f="${esc(f.id)}">Открыть</button></td></tr>`).join("")}</table></div>`;
+  document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>vFishEdit(d.fish.find(f=>f.id===b.dataset.f)));
+  if(ed)$("f_new").onclick=()=>vFishEdit(null);
+}
+async function vFishEdit(f){
+  const isNew=!f, ed=can("fish.edit"), pr=can("economy.prices");
+  const x=f||{id:"",name:"",description:"",habitat:"",rarity:0,min_weight:0.1,max_weight:1,min_length:10,max_length:30,resistance:0.5,aggression:0.5,depth_min:1,depth_max:5,baits:[],price_per_kg:50,price_mult:1,xp:10,spawn_weight:5,enabled:true,is_custom:true};
+  const hist=isNew?[]:await rpc("admin_fish_history",{p_id:x.id}).catch(()=>[]);
+  const dis=(ok)=>ok?"":"disabled";
+  const inp=(id,label,val,ok,type="text",step="any")=>`<div><label>${label}</label><input id="${id}" type="${type}" ${type==="number"?`step="${step}"`:""} value="${esc(val)}" ${dis(ok)}></div>`;
+  $("view").innerHTML=`<button class="btn sec sm" id="f_back">← К списку рыб</button>
+  <h2>${isNew?"Новая рыба":esc(x.name)} ${isNew?"":`<small style="color:var(--mute)">${esc(x.id)}</small>`}</h2>
+  <div class="card">
+   <div class="row">${inp("e_id","ID (латиницей)",x.id,isNew)}${inp("e_name","Название",x.name,ed)}
+    <div><label>Редкость</label><select id="e_rar" ${dis(ed)}>${RAR.map((r,i)=>`<option value="${i}" ${x.rarity===i?"selected":""}>${r}</option>`).join("")}</select></div></div>
+   <label>Описание</label><input id="e_desc" value="${esc(x.description)}" ${dis(ed)}>
+   <label>Где обитает</label><input id="e_hab" value="${esc(x.habitat)}" ${dis(ed)}>
+   <div class="row">${inp("e_minw","Мин. вес, кг",x.min_weight,ed,"number")}${inp("e_maxw","Макс. вес, кг",x.max_weight,ed,"number")}
+    ${inp("e_minl","Мин. длина, см",x.min_length,ed,"number")}${inp("e_maxl","Макс. длина, см",x.max_length,ed,"number")}</div>
+   <div class="row">${inp("e_res","Сопротивление",x.resistance,ed,"number")}${inp("e_agg","Агрессивность",x.aggression,ed,"number")}
+    ${inp("e_d0","Глубина от, м",x.depth_min,ed,"number")}${inp("e_d1","Глубина до, м",x.depth_max,ed,"number")}</div>
+   <label>Любимые наживки и приманки (ID через запятую)</label><input id="e_baits" value="${esc((x.baits||[]).join(", "))}" ${dis(ed)}>
+   <div class="row">${inp("e_pkg","Цена за кг",x.price_per_kg,pr,"number","1")}${inp("e_mult","Коэффициент цены рыбы",x.price_mult,pr,"number")}
+    ${inp("e_xp","Опыт за рыбу",x.xp,ed,"number","1")}${inp("e_spawn","Вес появления (шанс)",x.spawn_weight,ed,"number")}</div>
+   <label>Причина (обязательно)</label><input id="e_rs">
+   <div class="row" style="margin-top:10px"><button class="btn" id="e_save">Сохранить</button>
+   ${!isNew&&ed?`<button class="btn sec" id="e_tog">${x.enabled?"Отключить рыбу":"Включить рыбу"}</button>`:""}
+   ${!isNew&&ed&&x.is_custom?`<button class="btn bad" id="e_del">Удалить</button>`:""}</div></div>
+  ${hist.length?`<h2>История изменений</h2><div class="tw"><table><tr><th>Дата</th><th>Админ</th><th>Действие</th><th>Было → стало</th><th>Причина</th></tr>
+   ${hist.map(h=>`<tr><td>${esc(fdt(h.created_at))}</td><td>${esc(h.admin_email)}</td><td>${esc(h.action)}</td>
+   <td><pre>${esc(JSON.stringify(h.old_value))} → ${esc(JSON.stringify(h.new_value))}</pre></td><td>${esc(h.reason)}</td></tr>`).join("")}</table></div>`:""}`;
+  $("f_back").onclick=()=>open_("fish");
+  const num=id=>parseFloat($(id).value);
+  $("e_save").onclick=async()=>{try{
+    const id=isNew?$("e_id").value.trim():x.id;
+    await rpc("admin_fish_save",{p_id:id,p_reason:$("e_rs").value,p_data:{
+      name:$("e_name").value,description:$("e_desc").value,habitat:$("e_hab").value,rarity:parseInt($("e_rar").value,10),
+      min_weight:num("e_minw"),max_weight:num("e_maxw"),min_length:num("e_minl"),max_length:num("e_maxl"),
+      resistance:num("e_res"),aggression:num("e_agg"),depth_min:num("e_d0"),depth_max:num("e_d1"),
+      baits:splitList($("e_baits").value),price_per_kg:Math.round(num("e_pkg")),price_mult:num("e_mult"),
+      xp:Math.round(num("e_xp")),spawn_weight:num("e_spawn")}});
+    toast("Сохранено");open_("fish")}catch(e){toast(errText(e),false)}};
+  if($("e_tog"))$("e_tog").onclick=async()=>{try{await rpc("admin_fish_set_enabled",{p_id:x.id,p_enabled:!x.enabled,p_reason:$("e_rs").value});toast("Готово");open_("fish")}catch(e){toast(errText(e),false)}};
+  if($("e_del"))$("e_del").onclick=async()=>{if(!confirm("Удалить рыбу «"+x.name+"»?"))return;
+    try{await rpc("admin_fish_delete",{p_id:x.id,p_reason:$("e_rs").value});toast("Удалено");open_("fish")}catch(e){toast(errText(e),false)}};
+}
+async function vEconomy(){
+  const d=await rpc("admin_fish_list");
+  $("view").innerHTML=`<h2>Общий коэффициент цен рыбы</h2><div class="card"><div class="row">
+    <div><label>Сейчас ×${esc(d.global_mult)}. Новый коэффициент</label><input id="g_m" type="number" step="any" value="${esc(d.global_mult)}"></div>
+    <div><label>Причина</label><input id="g_rs"></div><button class="btn" id="g_go">Применить</button></div></div>
+  <h2>Изменить цены группе рыб, %</h2><div class="card"><div class="row">
+    <div><label>Группа</label><select id="p_r"><option value="">Все рыбы</option>${RAR.map((r,i)=>`<option value="${i}">${r}</option>`).join("")}</select></div>
+    <div><label>Процент (например 10 или −20)</label><input id="p_p" type="number" step="any"></div>
+    <div><label>Причина</label><input id="p_rs"></div><button class="btn" id="p_go">Применить</button></div>
+    <small style="color:var(--mute)">Меняется коэффициент каждой рыбы группы; изменение пишется в историю рыбы. Цена за кг в карточке рыбы не трогается.</small></div>
+  <p style="color:var(--mute);font-size:13px">Игра получает новые цены при запуске и обновляет каталог каждые 10 минут. Стоимость конкретного улова пока считает клиент по этим ценам; перенос расчёта на сервер будет вместе с серверным инвентарём.</p>`;
+  $("g_go").onclick=async()=>{try{await rpc("admin_economy_set",{p_mult:parseFloat($("g_m").value),p_reason:$("g_rs").value});toast("Сохранено");vEconomy()}catch(e){toast(errText(e),false)}};
+  $("p_go").onclick=async()=>{const r=$("p_r").value;if(!confirm("Изменить цены ("+(r===""?"все рыбы":RAR[r])+") на "+$("p_p").value+"%?"))return;
+    try{const n=await rpc("admin_fish_price_group",{p_rarity:r===""?null:parseInt(r,10),p_percent:parseFloat($("p_p").value),p_reason:$("p_rs").value});toast("Рыб изменено: "+n);vEconomy()}catch(e){toast(errText(e),false)}};
 }
 
 async function vAudit(){

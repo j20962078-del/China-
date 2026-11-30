@@ -553,6 +553,25 @@ namespace ChinaFishing
         }
 
         public static FishDef GetFish(string id) { FishDef f; return fishMap.TryGetValue(id, out f) ? f : null; }
+
+        // Данные рыбы с сервера (админ-панель): правим характеристики существующей рыбы
+        // или добавляем новую. Внешний вид (цвет, модель) остаётся из игры; у новой рыбы он по умолчанию.
+        public static void ApplyFishOverride(FishDef n)
+        {
+            if (n == null || string.IsNullOrEmpty(n.id)) return;
+            FishDef f;
+            if (!fishMap.TryGetValue(n.id, out f))
+            {
+                n.color = C(120, 130, 130); n.belly = C(220, 220, 215); n.bodyScale = new Vector3(1.0f, 0.2f, 0.15f);
+                Fish.Add(n); fishMap[n.id] = n;
+                return;
+            }
+            f.name = n.name; f.desc = n.desc; f.habitat = n.habitat;
+            f.minW = n.minW; f.maxW = n.maxW; f.minL = n.minL; f.maxL = n.maxL;
+            f.rarity = n.rarity; f.resistance = n.resistance; f.aggression = n.aggression;
+            f.depthMin = n.depthMin; f.depthMax = n.depthMax; f.baits = n.baits;
+            f.pricePerKg = n.pricePerKg; f.xp = n.xp; f.spawnWeight = n.spawnWeight;
+        }
         public static ItemDef GetItem(string id) { ItemDef i; return itemMap.TryGetValue(id, out i) ? i : null; }
 
         public static List<ItemDef> ItemsIn(ItemCategory c)
