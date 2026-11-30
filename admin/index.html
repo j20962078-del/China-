@@ -336,6 +336,30 @@ async function accessBlock(id){
      }}};
 }
 
+// Выбор из списка с поиском и русскими названиями. opts: [{id,label,group}], selected: [id]. Возвращает функцию «получить выбранные ID».
+function picker(elId,opts,selected,enabled){
+  const sel=new Set(selected||[]), known=new Set(opts.map(o=>o.id));
+  const all=opts.concat([...sel].filter(i=>!known.has(i)).map(i=>({id:i,label:i+" (нет в каталоге)",group:"Прочее"})));
+  const label=Object.fromEntries(all.map(o=>[o.id,o.label]));
+  const el=$(elId);
+  el.innerHTML=`<input type="text" class="pk_q" placeholder="Поиск по названию…" ${enabled?"":"disabled"}>
+   <div class="pk_sel" style="margin:6px 0"></div>
+   <div class="pk_box" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px"></div>`;
+  const q=el.querySelector(".pk_q"), chips=el.querySelector(".pk_sel"), box=el.querySelector(".pk_box");
+  const draw=()=>{
+    chips.innerHTML=[...sel].map(i=>`<span style="background:var(--panel2);border-radius:6px;padding:3px 8px;margin:0 6px 6px 0;display:inline-block">${esc(label[i]||i)}${enabled?` <a href="#" data-x="${esc(i)}" style="color:var(--bad);text-decoration:none">✕</a>`:""}</span>`).join("")||"<span style='color:var(--mute)'>Ничего не выбрано</span>";
+    const f=q.value.trim().toLowerCase(); let g=null, html="";
+    all.filter(o=>!f||o.label.toLowerCase().includes(f)||o.id.includes(f)).forEach(o=>{
+      if(o.group!==g){g=o.group;html+=`<div style="color:var(--mute);font-size:12px;margin:8px 0 2px">${esc(g)}</div>`}
+      html+=`<label style="display:flex;gap:8px;align-items:center;margin:2px 0;color:var(--text);font-size:14px"><input type="checkbox" data-id="${esc(o.id)}" ${sel.has(o.id)?"checked":""} ${enabled?"":"disabled"} style="width:auto"> ${esc(o.label)}</label>`});
+    box.innerHTML=html||"<span style='color:var(--mute)'>Ничего не найдено</span>";
+  };
+  box.addEventListener("change",e=>{const id=e.target.dataset.id;if(!id)return;e.target.checked?sel.add(id):sel.delete(id);draw()});
+  chips.addEventListener("click",e=>{const id=e.target.dataset&&e.target.dataset.x;if(!id)return;e.preventDefault();sel.delete(id);draw()});
+  q.addEventListener("input",draw); draw();
+  return ()=>[...sel];
+}
+
 const RAR=["Обычная","Необычная","Редкая","Легендарная"];
 async function vFish(){
   const d=await rpc("admin_fish_list"); const ed=can("fish.edit");
@@ -354,6 +378,9 @@ async function vFishEdit(f){
   const isNew=!f, ed=can("fish.edit"), pr=can("economy.prices");
   const x=f||{id:"",name:"",description:"",habitat:"",rarity:0,min_weight:0.1,max_weight:1,min_length:10,max_length:30,resistance:0.5,aggression:0.5,depth_min:1,depth_max:5,baits:[],price_per_kg:50,price_mult:1,xp:10,spawn_weight:5,enabled:true,is_custom:true};
   const hist=isNew?[]:await rpc("admin_fish_history",{p_id:x.id}).catch(()=>[]);
+  const shopAll=await rpc("admin_shop_list").catch(()=>[]);
+  const baitOpts=shopAll.filter(i=>["Наживки","Приманки","Прикормки"].includes(i.category))
+    .map(i=>({id:i.id,label:i.name,group:i.category+(i.sub?" · "+i.sub:"")}));
   const dis=(ok)=>ok?"":"disabled";
   const inp=(id,label,val,ok,type="text",step="any")=>`<div><label>${label}</label><input id="${id}" type="${type}" ${type==="number"?`step="${step}"`:""} value="${esc(val)}" ${dis(ok)}></div>`;
   $("view").innerHTML=`<button class="btn sec sm" id="f_back">← К списку рыб</button>
@@ -367,7 +394,7 @@ async function vFishEdit(f){
     ${inp("e_minl","Мин. длина, см",x.min_length,ed,"number")}${inp("e_maxl","Макс. длина, см",x.max_length,ed,"number")}</div>
    <div class="row">${inp("e_res","Сопротивление",x.resistance,ed,"number")}${inp("e_agg","Агрессивность",x.aggression,ed,"number")}
     ${inp("e_d0","Глубина от, м",x.depth_min,ed,"number")}${inp("e_d1","Глубина до, м",x.depth_max,ed,"number")}</div>
-   <label>Любимые наживки и приманки (ID через запятую)</label><input id="e_baits" value="${esc((x.baits||[]).join(", "))}" ${dis(ed)}>
+   <label>На что клюёт (наживки, приманки, прикормки из магазина)</label><div id="e_baits_pk"></div>
    <div class="row">${inp("e_pkg","Цена за кг",x.price_per_kg,pr,"number","1")}${inp("e_mult","Коэффициент цены рыбы",x.price_mult,pr,"number")}
     ${inp("e_xp","Опыт за рыбу",x.xp,ed,"number","1")}${inp("e_spawn","Вес появления (шанс)",x.spawn_weight,ed,"number")}</div>
    <label>Причина (обязательно)</label><input id="e_rs">
@@ -378,6 +405,7 @@ async function vFishEdit(f){
    ${hist.map(h=>`<tr><td>${esc(fdt(h.created_at))}</td><td>${esc(h.admin_email)}</td><td>${esc(h.action)}</td>
    <td><pre>${esc(JSON.stringify(h.old_value))} → ${esc(JSON.stringify(h.new_value))}</pre></td><td>${esc(h.reason)}</td></tr>`).join("")}</table></div>`:""}`;
   $("f_back").onclick=()=>open_("fish");
+  const getBaits=picker("e_baits_pk",baitOpts,x.baits||[],ed);
   const num=id=>parseFloat($(id).value);
   $("e_save").onclick=async()=>{try{
     const id=isNew?$("e_id").value.trim():x.id;
@@ -385,7 +413,7 @@ async function vFishEdit(f){
       name:$("e_name").value,description:$("e_desc").value,habitat:$("e_hab").value,rarity:parseInt($("e_rar").value,10),
       min_weight:num("e_minw"),max_weight:num("e_maxw"),min_length:num("e_minl"),max_length:num("e_maxl"),
       resistance:num("e_res"),aggression:num("e_agg"),depth_min:num("e_d0"),depth_max:num("e_d1"),
-      baits:splitList($("e_baits").value),price_per_kg:Math.round(num("e_pkg")),price_mult:num("e_mult"),
+      baits:getBaits(),price_per_kg:Math.round(num("e_pkg")),price_mult:num("e_mult"),
       xp:Math.round(num("e_xp")),spawn_weight:num("e_spawn")}});
     toast("Сохранено");open_("fish")}catch(e){toast(errText(e),false)}};
   if($("e_tog"))$("e_tog").onclick=async()=>{try{await rpc("admin_fish_set_enabled",{p_id:x.id,p_enabled:!x.enabled,p_reason:$("e_rs").value});toast("Готово");open_("fish")}catch(e){toast(errText(e),false)}};
@@ -449,6 +477,8 @@ async function vShopEdit(x,group){
   const isNew=!x, ed=can("shop.edit"), pr=can("economy.prices"), cats=CATS.all;
   const t=x||{id:"",name:"",description:"",stat_text:"",category:CATS[group][0],sub:"",maker:"",price:100,price_gold:0,sale_price:null,power:0,stat2:0,consumable:false,pack_size:1,min_level:1,color:"#808080",special:false,family:"",targets:[],enabled:true,is_custom:true};
   const hist=isNew?[]:await rpc("admin_shop_history",{p_id:t.id}).catch(()=>[]);
+  const fishD=await rpc("admin_fish_list").catch(()=>({fish:[]}));
+  const fishOpts=(fishD.fish||[]).map(f=>({id:f.id,label:f.name,group:RAR[f.rarity]}));
   const dis=ok=>ok?"":"disabled";
   const inp=(id,label,val,ok,type="text")=>`<div><label>${label}</label><input id="${id}" type="${type}" ${type==="number"?'step="any"':""} value="${esc(val??"")}" ${dis(ok)}></div>`;
   const sel=(id,label,opts,cur,ok)=>`<div><label>${label}</label><select id="${id}" ${dis(ok)}>${opts.map(o=>`<option value="${esc(o[0])}" ${String(cur)===String(o[0])?"selected":""}>${esc(o[1])}</option>`).join("")}</select></div>`;
@@ -467,7 +497,7 @@ async function vShopEdit(x,group){
     ${inp("e_pow","Сила / характеристика 1",t.power,ed,"number")}${inp("e_st2","Характеристика 2",t.stat2,ed,"number")}</div>
    <div class="row">${sel("e_con","Расходуемый",[["0","Нет"],["1","Да"]],t.consumable?"1":"0",ed)}${sel("e_spc","Особое предложение",[["0","Нет"],["1","Да"]],t.special?"1":"0",ed)}
     <div><label>Цвет иконки</label><input id="e_col" type="color" value="${esc(t.color)}" ${dis(ed)}></div>${inp("e_fam","Семейство наживки (ID)",t.family,ed)}</div>
-   <label>Рыбы, на которых действует (ID через запятую; для прикормок)</label><input id="e_tg" value="${esc((t.targets||[]).join(", "))}" ${dis(ed)}>
+   <label>Рыбы, на которых действует (для прикормок)</label><div id="e_tg_pk"></div>
    <label>Причина (обязательно)</label><input id="e_rs">
    <div class="row" style="margin-top:10px"><button class="btn" id="e_save">Сохранить</button>
    ${!isNew&&ed?`<button class="btn sec" id="e_tog">${t.enabled?"Скрыть из магазина":"Вернуть в магазин"}</button>`:""}
@@ -482,6 +512,7 @@ async function vShopEdit(x,group){
     <p style="margin:8px 0;color:var(--mute);font-size:13px">${esc(v("e_desc"))}</p>
     <div>${sale!=null?`<s style="color:var(--mute)">${esc(pr_)}</s> <b style="color:var(--ok)">${esc(sale)}</b>`:`<b>${esc(pr_)}</b>`} серебра${g?` · ${esc(g)} золота`:""}
     ${num("e_lvl")>1?` · с ${esc(num("e_lvl"))} уровня`:""}</div><small style="color:var(--mute)">Так карточку увидит игрок</small>`};
+  const getTargets=picker("e_tg_pk",fishOpts,t.targets||[],ed);
   document.querySelectorAll("#view input,#view select").forEach(el=>el.oninput=prev); prev();
   $("s_back").onclick=()=>open_(group==="all"?"shop":group);
   $("e_save").onclick=async()=>{try{
@@ -489,7 +520,7 @@ async function vShopEdit(x,group){
     await rpc("admin_shop_save",{p_id:id,p_reason:v("e_rs"),p_data:{name:v("e_name"),category:v("e_cat"),sub:v("e_sub"),maker:v("e_maker"),
       description:v("e_desc"),stat_text:v("e_stat"),price:Math.round(num("e_price")||0),price_gold:Math.round(num("e_gold")||0),sale_price:sale==null?null:Math.round(sale),
       min_level:Math.round(num("e_lvl")||1),pack_size:Math.round(num("e_pack")||1),power:num("e_pow")||0,stat2:num("e_st2")||0,
-      consumable:v("e_con")==="1",special:v("e_spc")==="1",color:v("e_col"),family:v("e_fam"),targets:splitList(v("e_tg"))}});
+      consumable:v("e_con")==="1",special:v("e_spc")==="1",color:v("e_col"),family:v("e_fam"),targets:getTargets()}});
     toast("Сохранено");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
   if($("e_tog"))$("e_tog").onclick=async()=>{try{await rpc("admin_shop_set_enabled",{p_id:t.id,p_enabled:!t.enabled,p_reason:v("e_rs")});toast("Готово");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
   if($("e_del"))$("e_del").onclick=async()=>{if(!confirm("Удалить товар «"+t.name+"»?"))return;
