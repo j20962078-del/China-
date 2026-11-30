@@ -98,6 +98,8 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   forbidden_prices:"Нет права менять цены (нужна роль с правом «цены»)", fish_not_found:"Рыба не найдена",
   fish_builtin:"Рыбу из игры нельзя удалить, её можно отключить", bad_percent:"Процент от −90 до 1000, не 0, и итоговый коэффициент 0.01–100",
   bad_mult:"Коэффициент от 0.01 до 100",
+  bad_item_id:"ID товара: 2–60 символов, латиница в нижнем регистре, цифры, _", item_fields_required:"Заполните название и категорию",
+  bad_sale:"Акционная цена должна быть меньше обычной", item_not_found:"Товар не найден", item_builtin:"Товар из игры нельзя удалить, его можно скрыть",
   bad_status_id:"ID статуса: 2–24 символа, латиница в нижнем регистре, цифры, _", bad_title:"Название: 1–40 символов",
   bad_color:"Цвет в формате #RRGGBB", bad_perm_key:"Ключ права: 2–40 символов, латиница в нижнем регистре, цифры, точка, _",
   status_not_found:"Такого статуса нет", not_granted:"Этот статус у игрока не выдан", bad_list:"Список ID: от 1 до 500 номеров", bad_mode:"Некорректное действие", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
@@ -111,7 +113,7 @@ const SECTIONS = [
  {id:"dash",t:"Главная",perm:"dashboard.view",fn:vDash},
  {id:"players",t:"Игроки",perm:"players.view",fn:vPlayers},{id:"testers",t:"Тестовые аккаунты",perm:"statuses.grant",fn:vTesters},{id:"statuses",t:"Права и статусы",perm:"statuses.grant",fn:vStatuses},
  {id:"fish",t:"Рыбы",perm:"fish.view",fn:vFish},{id:"economy",t:"Экономика",perm:"economy.prices",fn:vEconomy},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
- {id:"shop",t:"Магазин и товары",stage:5},{id:"tackle",t:"Снасти",stage:6},{id:"baits",t:"Приманки и прикормки",stage:6},
+ {id:"shop",t:"Магазин и товары",perm:"shop.view",fn:()=>vShop("all")},{id:"tackle",t:"Снасти",perm:"shop.view",fn:()=>vShop("tackle")},{id:"baits",t:"Приманки и прикормки",perm:"shop.view",fn:()=>vShop("baits")},
  {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
  {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
  {id:"server",t:"Сервер",stage:11},
@@ -404,6 +406,94 @@ async function vEconomy(){
   $("g_go").onclick=async()=>{try{await rpc("admin_economy_set",{p_mult:parseFloat($("g_m").value),p_reason:$("g_rs").value});toast("Сохранено");vEconomy()}catch(e){toast(errText(e),false)}};
   $("p_go").onclick=async()=>{const r=$("p_r").value;if(!confirm("Изменить цены ("+(r===""?"все рыбы":RAR[r])+") на "+$("p_p").value+"%?"))return;
     try{const n=await rpc("admin_fish_price_group",{p_rarity:r===""?null:parseInt(r,10),p_percent:parseFloat($("p_p").value),p_reason:$("p_rs").value});toast("Рыб изменено: "+n);vEconomy()}catch(e){toast(errText(e),false)}};
+}
+
+const CATS={
+  tackle:["Удочки","Фидерные","Карповые","Пикерные","Спиннинговые","Поплавочные","Маркерные","Катушки","Лески","Крючки","Поплавки","Грузила","Оснастки"],
+  baits:["Наживки","Приманки","Прикормки"],
+  all:["Удочки","Фидерные","Карповые","Пикерные","Спиннинговые","Поплавочные","Маркерные","Катушки","Лески","Крючки","Поплавки","Грузила","Оснастки","Наживки","Приманки","Прикормки","Материалы","Прочее"]};
+async function vShop(group){
+  const all=await rpc("admin_shop_list"); const cats=CATS[group];
+  const list=all.filter(i=>cats.includes(i.category)); const ed=can("shop.edit"), pr=can("economy.prices");
+  if(!all.length){$("view").innerHTML=`<div class="card">Каталог товаров ещё не загружен на сервер. Войдите в обновлённую игру аккаунтом владельца: при первом входе игра сама загрузит каталог (около минуты). Затем обновите эту страницу.</div>`;return}
+  $("view").innerHTML=`<div class="row">${ed?`<button class="btn" id="s_new">+ Новый товар</button>`:""}</div>
+  <div class="card" style="margin-top:12px"><div class="row">
+   <div><label>Поиск по названию или ID</label><input id="s_q"></div>
+   <div><label>Категория</label><select id="s_c"><option value="">Все</option>${cats.map(c=>`<option>${c}</option>`).join("")}</select></div>
+   <div><label>Показывать</label><select id="s_h"><option value="">Все</option><option value="1">Только скрытые</option><option value="2">Только акционные</option></select></div></div></div>
+  ${pr?`<h2>Массовое изменение цен в серебре</h2><div class="card"><div class="row">
+   <div><label>Категория</label><select id="b_c"><option value="">Все товары</option>${cats.map(c=>`<option>${c}</option>`).join("")}</select></div>
+   <div><label>Процент (например 10 или −20)</label><input id="b_p" type="number" step="any"></div>
+   <div><label>Причина</label><input id="b_r"></div><button class="btn" id="b_go">Применить</button></div></div>`:""}
+  <p style="color:var(--mute);font-size:13px" id="s_cnt"></p><div id="s_tab"></div>`;
+  const draw=()=>{
+    const q=$("s_q").value.trim().toLowerCase(), c=$("s_c").value, h=$("s_h").value;
+    let rows=list.filter(i=>(!q||i.name.toLowerCase().includes(q)||i.id.includes(q))&&(!c||i.category===c)&&(h===""||(h==="1"?!i.enabled:i.sale_price!=null)));
+    $("s_cnt").textContent="Найдено: "+rows.length+(rows.length>150?" (показаны первые 150, уточните поиск)":"");
+    rows=rows.slice(0,150);
+    $("s_tab").innerHTML=`<div class="tw"><table><tr><th>Товар</th><th>Категория</th><th>Цена</th><th>Золото</th><th>Ур.</th><th>Статус</th><th></th></tr>
+    ${rows.map(i=>`<tr><td><b>${esc(i.name)}</b><br><small style="color:var(--mute)">${esc(i.id)}${i.is_custom?" · из панели":""}</small></td>
+    <td>${esc(i.category)}<br><small style="color:var(--mute)">${esc(i.sub||"")}</small></td>
+    <td>${i.sale_price!=null?`<s style="color:var(--mute)">${esc(i.price)}</s> <b>${esc(i.sale_price)}</b>`:esc(i.price)}</td>
+    <td>${esc(i.price_gold||"—")}</td><td>${esc(i.min_level)}</td><td>${i.enabled?"в продаже":"<b style='color:var(--warn)'>скрыт</b>"}</td>
+    <td><button class="btn sec sm" data-i="${esc(i.id)}">Открыть</button></td></tr>`).join("")}</table></div>`;
+    document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>vShopEdit(list.find(i=>i.id===b.dataset.i),group));
+  };
+  ["s_q","s_c","s_h"].forEach(id=>$(id).oninput=draw); draw();
+  if(ed)$("s_new").onclick=()=>vShopEdit(null,group);
+  if(pr)$("b_go").onclick=async()=>{const c=$("b_c").value;
+    if(!confirm("Изменить цены ("+(c||"все товары")+") на "+$("b_p").value+"%?"))return;
+    try{const n=await rpc("admin_shop_price_bulk",{p_category:c||null,p_percent:parseFloat($("b_p").value),p_reason:$("b_r").value});toast("Товаров изменено: "+n);vShop(group)}catch(e){toast(errText(e),false)}};
+}
+async function vShopEdit(x,group){
+  const isNew=!x, ed=can("shop.edit"), pr=can("economy.prices"), cats=CATS.all;
+  const t=x||{id:"",name:"",description:"",stat_text:"",category:CATS[group][0],sub:"",maker:"",price:100,price_gold:0,sale_price:null,power:0,stat2:0,consumable:false,pack_size:1,min_level:1,color:"#808080",special:false,family:"",targets:[],enabled:true,is_custom:true};
+  const hist=isNew?[]:await rpc("admin_shop_history",{p_id:t.id}).catch(()=>[]);
+  const dis=ok=>ok?"":"disabled";
+  const inp=(id,label,val,ok,type="text")=>`<div><label>${label}</label><input id="${id}" type="${type}" ${type==="number"?'step="any"':""} value="${esc(val??"")}" ${dis(ok)}></div>`;
+  const sel=(id,label,opts,cur,ok)=>`<div><label>${label}</label><select id="${id}" ${dis(ok)}>${opts.map(o=>`<option value="${esc(o[0])}" ${String(cur)===String(o[0])?"selected":""}>${esc(o[1])}</option>`).join("")}</select></div>`;
+  $("view").innerHTML=`<button class="btn sec sm" id="s_back">← К списку</button>
+  <h2>${isNew?"Новый товар":esc(t.name)} ${isNew?"":`<small style="color:var(--mute)">${esc(t.id)}</small>`}</h2>
+  <div class="card" id="s_prev" style="max-width:340px;margin-bottom:12px"></div>
+  <div class="card">
+   <div class="row">${inp("e_id","ID (латиницей)",t.id,isNew)}${inp("e_name","Название",t.name,ed)}
+    ${sel("e_cat","Категория",cats.map(c=>[c,c]),t.category,ed)}</div>
+   <div class="row">${inp("e_sub","Подкатегория (секция)",t.sub,ed)}${inp("e_maker","Производитель",t.maker,ed)}</div>
+   <label>Описание</label><input id="e_desc" value="${esc(t.description)}" ${dis(ed)}>
+   <label>Строка характеристик (под названием)</label><input id="e_stat" value="${esc(t.stat_text)}" ${dis(ed)}>
+   <div class="row">${inp("e_price","Цена, серебро",t.price,pr,"number")}${inp("e_gold","Цена, золото (0 — нет)",t.price_gold,pr,"number")}
+    ${inp("e_sale","Акционная цена (пусто — без акции)",t.sale_price,pr,"number")}</div>
+   <div class="row">${inp("e_lvl","Мин. уровень",t.min_level,ed,"number")}${inp("e_pack","Штук в упаковке",t.pack_size,ed,"number")}
+    ${inp("e_pow","Сила / характеристика 1",t.power,ed,"number")}${inp("e_st2","Характеристика 2",t.stat2,ed,"number")}</div>
+   <div class="row">${sel("e_con","Расходуемый",[["0","Нет"],["1","Да"]],t.consumable?"1":"0",ed)}${sel("e_spc","Особое предложение",[["0","Нет"],["1","Да"]],t.special?"1":"0",ed)}
+    <div><label>Цвет иконки</label><input id="e_col" type="color" value="${esc(t.color)}" ${dis(ed)}></div>${inp("e_fam","Семейство наживки (ID)",t.family,ed)}</div>
+   <label>Рыбы, на которых действует (ID через запятую; для прикормок)</label><input id="e_tg" value="${esc((t.targets||[]).join(", "))}" ${dis(ed)}>
+   <label>Причина (обязательно)</label><input id="e_rs">
+   <div class="row" style="margin-top:10px"><button class="btn" id="e_save">Сохранить</button>
+   ${!isNew&&ed?`<button class="btn sec" id="e_tog">${t.enabled?"Скрыть из магазина":"Вернуть в магазин"}</button>`:""}
+   ${!isNew&&ed&&t.is_custom?`<button class="btn bad" id="e_del">Удалить</button>`:""}</div>
+   <small style="color:var(--mute)">3D-модель и размеры товара из игры не меняются здесь: загрузка и замена моделей будет на этапе «3D-модели».</small></div>
+  ${hist.length?`<h2>История изменений</h2><div class="tw"><table><tr><th>Дата</th><th>Админ</th><th>Действие</th><th>Было → стало</th><th>Причина</th></tr>
+   ${hist.map(h=>`<tr><td>${esc(fdt(h.created_at))}</td><td>${esc(h.admin_email)}</td><td>${esc(h.action)}</td><td><pre>${esc(JSON.stringify(h.old_value))} → ${esc(JSON.stringify(h.new_value))}</pre></td><td>${esc(h.reason)}</td></tr>`).join("")}</table></div>`:""}`;
+  const v=id=>$(id).value, num=id=>{const r=$(id).value.trim();return r===""?null:parseFloat(r)};
+  const prev=()=>{const sale=num("e_sale"),pr_=num("e_price"),g=num("e_gold");
+    $("s_prev").innerHTML=`<div style="display:flex;gap:10px;align-items:center"><div style="width:44px;height:44px;border-radius:10px;background:${esc(v("e_col"))}"></div>
+    <div><b>${esc(v("e_name")||"Название")}</b><br><small style="color:var(--mute)">${esc(v("e_stat"))}</small></div></div>
+    <p style="margin:8px 0;color:var(--mute);font-size:13px">${esc(v("e_desc"))}</p>
+    <div>${sale!=null?`<s style="color:var(--mute)">${esc(pr_)}</s> <b style="color:var(--ok)">${esc(sale)}</b>`:`<b>${esc(pr_)}</b>`} серебра${g?` · ${esc(g)} золота`:""}
+    ${num("e_lvl")>1?` · с ${esc(num("e_lvl"))} уровня`:""}</div><small style="color:var(--mute)">Так карточку увидит игрок</small>`};
+  document.querySelectorAll("#view input,#view select").forEach(el=>el.oninput=prev); prev();
+  $("s_back").onclick=()=>open_(group==="all"?"shop":group);
+  $("e_save").onclick=async()=>{try{
+    const id=isNew?v("e_id").trim():t.id, sale=num("e_sale");
+    await rpc("admin_shop_save",{p_id:id,p_reason:v("e_rs"),p_data:{name:v("e_name"),category:v("e_cat"),sub:v("e_sub"),maker:v("e_maker"),
+      description:v("e_desc"),stat_text:v("e_stat"),price:Math.round(num("e_price")||0),price_gold:Math.round(num("e_gold")||0),sale_price:sale==null?null:Math.round(sale),
+      min_level:Math.round(num("e_lvl")||1),pack_size:Math.round(num("e_pack")||1),power:num("e_pow")||0,stat2:num("e_st2")||0,
+      consumable:v("e_con")==="1",special:v("e_spc")==="1",color:v("e_col"),family:v("e_fam"),targets:splitList(v("e_tg"))}});
+    toast("Сохранено");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
+  if($("e_tog"))$("e_tog").onclick=async()=>{try{await rpc("admin_shop_set_enabled",{p_id:t.id,p_enabled:!t.enabled,p_reason:v("e_rs")});toast("Готово");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
+  if($("e_del"))$("e_del").onclick=async()=>{if(!confirm("Удалить товар «"+t.name+"»?"))return;
+    try{await rpc("admin_shop_delete",{p_id:t.id,p_reason:v("e_rs")});toast("Удалено");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
 }
 
 async function vAudit(){

@@ -42,6 +42,7 @@ namespace ChinaFishing
         public string family;   // семейство: рыба, любящая id семейства, клюёт и на этот товар (например «worm»)
         public int priceGold;   // цена в золоте (0 — только за серебро)
         public int salePrice = -1; // цена в серебре по акции; -1 — акции нет (показывается бейдж SALE)
+        public bool hidden;     // скрыт из магазина (админ-панель)
         public bool special;    // особый набор: золотая рамка в магазине
         public bool OnSale { get { return salePrice >= 0; } }
     }
@@ -528,12 +529,12 @@ namespace ChinaFishing
             {
                 var l = new List<ItemDef>();
                 foreach (var i in Items)
-                    if (i.cat == cat && i.sub == sd.name && (string.IsNullOrEmpty(maker) || i.maker == maker)) { l.Add(i); used.Add(i); }
+                    if (!i.hidden && i.cat == cat && i.sub == sd.name && (string.IsNullOrEmpty(maker) || i.maker == maker)) { l.Add(i); used.Add(i); }
                 if (l.Count > 0) result.Add(new KeyValuePair<SectionDef, List<ItemDef>>(sd, l));
             }
             var rest = new List<ItemDef>();
             foreach (var i in Items)
-                if (i.cat == cat && !used.Contains(i) && (string.IsNullOrEmpty(maker) || i.maker == maker)) rest.Add(i);
+                if (!i.hidden && i.cat == cat && !used.Contains(i) && (string.IsNullOrEmpty(maker) || i.maker == maker)) rest.Add(i);
             if (rest.Count > 0) result.Add(new KeyValuePair<SectionDef, List<ItemDef>>(new SectionDef(null, OtherSection), rest));
             return result;
         }
@@ -542,7 +543,7 @@ namespace ChinaFishing
         public static List<string> MakersIn(ItemCategory cat)
         {
             var l = new List<string>();
-            foreach (var i in Items) if (i.cat == cat && !string.IsNullOrEmpty(i.maker) && !l.Contains(i.maker)) l.Add(i.maker);
+            foreach (var i in Items) if (!i.hidden && i.cat == cat && !string.IsNullOrEmpty(i.maker) && !l.Contains(i.maker)) l.Add(i.maker);
             l.Sort();
             return l;
         }
@@ -553,6 +554,24 @@ namespace ChinaFishing
         }
 
         public static FishDef GetFish(string id) { FishDef f; return fishMap.TryGetValue(id, out f) ? f : null; }
+
+        // Товар с сервера (админ-панель): правим данные существующего товара или добавляем новый.
+        // Модель, длина и совместимость остаются из игры.
+        public static void ApplyItemOverride(ItemDef n)
+        {
+            if (n == null || string.IsNullOrEmpty(n.id)) return;
+            ItemDef d;
+            if (!itemMap.TryGetValue(n.id, out d))
+            {
+                if (n.hidden) return;
+                Items.Add(n); itemMap[n.id] = n;
+                return;
+            }
+            d.name = n.name; d.desc = n.desc; d.statText = n.statText; d.cat = n.cat; d.sub = n.sub; d.maker = n.maker;
+            d.price = n.price; d.priceGold = n.priceGold; d.salePrice = n.salePrice;
+            d.power = n.power; d.stat2 = n.stat2; d.consumable = n.consumable; d.packSize = n.packSize; d.minLevel = n.minLevel;
+            d.color = n.color; d.special = n.special; d.family = n.family; d.targets = n.targets; d.hidden = n.hidden;
+        }
 
         // Данные рыбы с сервера (админ-панель): правим характеристики существующей рыбы
         // или добавляем новую. Внешний вид (цвет, модель) остаётся из игры; у новой рыбы он по умолчанию.

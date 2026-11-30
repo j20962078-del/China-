@@ -36,6 +36,7 @@ namespace ChinaFishing
             WalletSync.Create();
             AccessSync.Create();
             FishCatalogSync.Create();
+            ShopCatalogSync.Create();
             if (!ServerConfig.IsConfigured) { Open(Scr.Offline); return; }
             Open(Scr.Login); // пока идёт проверка сессии — закрыто экраном входа
             if (!auth.LoggedIn) return;

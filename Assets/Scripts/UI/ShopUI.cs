@@ -151,6 +151,7 @@ namespace ChinaFishing
             var l = new List<ItemDef>();
             foreach (var it in GameData.Items)
             {
+                if (it.hidden) continue;                         // скрыт из магазина в админ-панели
                 if (cats.Length == 0) continue;                  // у вкладки нет категорий — товаров нет
                 if (System.Array.IndexOf(cats, it.cat) < 0) continue;
                 if (applyMaker && maker != AllMakers)
