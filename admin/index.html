@@ -97,7 +97,10 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   bad_bait_id:"ID наживки: латиница в нижнем регистре, цифры, _", nothing_changed:"Ничего не изменено",
   forbidden_prices:"Нет права менять цены (нужна роль с правом «цены»)", fish_not_found:"Рыба не найдена",
   fish_builtin:"Рыбу из игры нельзя удалить, её можно отключить", bad_percent:"Процент от −90 до 1000, не 0, и итоговый коэффициент 0.01–100",
-  bad_mult:"Коэффициент от 0.01 до 100",
+  bad_mult:"Коэффициент вне допустимых границ (шанс поклёвки 0–5, редкая рыба 0–10, цены 0.01–100)",
+  map_not_found:"Карта не найдена", bad_bounds:"Границы карты: «до» должно быть больше «от»", bad_zone_id:"ID места: 2–40 символов, латиница в нижнем регистре, цифры, _",
+  zone_id_taken:"Такой ID уже занят другой картой", zone_fields_required:"Заполните название и форму места", bad_geometry:"Форма места некорректна (круг: радиус 0.5+; многоугольник: 3–64 точки)",
+  bad_depth:"Глубина «до» не может быть меньше «от»", bad_zone_fish:"Список рыб места некорректен (рыба должна быть в каталоге, вес 0–100)", zone_not_found:"Место клёва не найдено",
   bad_item_id:"ID товара: 2–60 символов, латиница в нижнем регистре, цифры, _", item_fields_required:"Заполните название и категорию",
   bad_sale:"Акционная цена должна быть меньше обычной", item_not_found:"Товар не найден", item_builtin:"Товар из игры нельзя удалить, его можно скрыть",
   bad_status_id:"ID статуса: 2–24 символа, латиница в нижнем регистре, цифры, _", bad_title:"Название: 1–40 символов",
@@ -112,7 +115,7 @@ async function rpc(name,args){const {data,error}=await sb.rpc(name,args||{});if(
 const SECTIONS = [
  {id:"dash",t:"Главная",perm:"dashboard.view",fn:vDash},
  {id:"players",t:"Игроки",perm:"players.view",fn:vPlayers},{id:"testers",t:"Тестовые аккаунты",perm:"statuses.grant",fn:vTesters},{id:"statuses",t:"Права и статусы",perm:"statuses.grant",fn:vStatuses},
- {id:"fish",t:"Рыбы",perm:"fish.view",fn:vFish},{id:"economy",t:"Экономика",perm:"economy.prices",fn:vEconomy},{id:"zones",t:"Места клёва",stage:7},{id:"maps",t:"Карты",stage:7},
+ {id:"fish",t:"Рыбы",perm:"fish.view",fn:vFish},{id:"economy",t:"Экономика",perm:"economy.prices",fn:vEconomy},{id:"zones",t:"Места клёва",perm:"maps.view",fn:()=>vZones()},{id:"maps",t:"Карты",perm:"maps.view",fn:vMaps},
  {id:"shop",t:"Магазин и товары",perm:"shop.view",fn:()=>vShop("all")},{id:"tackle",t:"Снасти",perm:"shop.view",fn:()=>vShop("tackle")},{id:"baits",t:"Приманки и прикормки",perm:"shop.view",fn:()=>vShop("baits")},
  {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
  {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
@@ -525,6 +528,168 @@ async function vShopEdit(x,group){
   if($("e_tog"))$("e_tog").onclick=async()=>{try{await rpc("admin_shop_set_enabled",{p_id:t.id,p_enabled:!t.enabled,p_reason:v("e_rs")});toast("Готово");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
   if($("e_del"))$("e_del").onclick=async()=>{if(!confirm("Удалить товар «"+t.name+"»?"))return;
     try{await rpc("admin_shop_delete",{p_id:t.id,p_reason:v("e_rs")});toast("Удалено");open_(group==="all"?"shop":group)}catch(e){toast(errText(e),false)}};
+}
+
+// ===== Этап 7: карты и места клёва =====
+const SHAPES={circle:"Круг",rect:"Прямоугольник",polygon:"Многоугольник"};
+async function vMaps(){
+  const maps=await rpc("admin_maps_list"); const ed=can("maps.edit");
+  $("view").innerHTML=`<p style="color:var(--mute);font-size:13px">Карты, которые есть в игре. Границы нужны редактору мест клёва. «Минимальный уровень», «выключена» и «только тестеры» сохраняются на сервере; в игре пока одна карта на сборку, поэтому выбор карты по этим настройкам подключим вместе с выбором карты в игре.</p>
+  <div class="tw"><table><tr><th>Карта</th><th>Границы, м (X · Z)</th><th>Уровень</th><th>Мест клёва</th><th>Статус</th><th></th></tr>
+  ${maps.map(m=>`<tr><td><b>${esc(m.name)}</b><br><small style="color:var(--mute)">${esc(m.id)}</small></td>
+   <td>${esc(m.min_x)}…${esc(m.max_x)} · ${esc(m.min_z)}…${esc(m.max_z)}</td><td>${esc(m.min_level)}</td><td>${esc(m.zones)}</td>
+   <td>${m.enabled?"включена":"<b style='color:var(--warn)'>выключена</b>"}${m.tester_only?"<br>только тестеры":""}</td>
+   <td><button class="btn sec sm" data-m="${esc(m.id)}">Открыть</button></td></tr>`).join("")}</table></div><div id="m_form"></div>`;
+  document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{
+    const m=maps.find(x=>x.id===b.dataset.m);
+    const inp=(id,l,v,t="number")=>`<div><label>${l}</label><input id="${id}" type="${t}" step="any" value="${esc(v)}" ${ed?"":"disabled"}></div>`;
+    $("m_form").innerHTML=`<h2>${esc(m.name)}</h2><div class="card">
+     <div class="row">${inp("m_name","Название",m.name,"text")}${inp("m_lvl","Минимальный уровень",m.min_level)}</div>
+     <label>Описание</label><input id="m_desc" value="${esc(m.description)}" ${ed?"":"disabled"}>
+     <div class="row">${inp("m_x0","X от",m.min_x)}${inp("m_x1","X до",m.max_x)}${inp("m_z0","Z от",m.min_z)}${inp("m_z1","Z до",m.max_z)}</div>
+     <label><input type="checkbox" id="m_en" style="width:auto" ${m.enabled?"checked":""} ${ed?"":"disabled"}> Карта включена</label>
+     <label><input type="checkbox" id="m_t" style="width:auto" ${m.tester_only?"checked":""} ${ed?"":"disabled"}> Только для тестеров</label>
+     <label>Причина (обязательно)</label><input id="m_rs">
+     <div class="row" style="margin-top:10px">${ed?`<button class="btn" id="m_save">Сохранить</button>`:""}
+     <button class="btn sec" id="m_zones">Места клёва этой карты →</button></div></div>`;
+    $("m_zones").onclick=()=>vZones(m.id);
+    if(ed)$("m_save").onclick=async()=>{try{const n=id=>parseFloat($(id).value);
+      await rpc("admin_map_save",{p_id:m.id,p_reason:$("m_rs").value,p_data:{name:$("m_name").value,description:$("m_desc").value,
+        min_level:Math.round(n("m_lvl")),min_x:n("m_x0"),max_x:n("m_x1"),min_z:n("m_z0"),max_z:n("m_z1"),
+        enabled:$("m_en").checked,tester_only:$("m_t").checked}});toast("Сохранено");vMaps()}catch(e){toast(errText(e),false)}};
+    $("m_form").scrollIntoView({behavior:"smooth"});
+  });
+}
+
+async function vZones(mapId){
+  const maps=await rpc("admin_maps_list"); const map=maps.find(m=>m.id===(mapId||maps[0].id))||maps[0];
+  const zones=await rpc("admin_zones_list",{p_map:map.id}); const ed=can("maps.edit");
+  const fishAll=(await rpc("admin_fish_list")).fish;
+  const shopAll=await rpc("admin_shop_list").catch(()=>[]);
+  const baitOpts=shopAll.filter(i=>["Наживки","Приманки","Прикормки"].includes(i.category)).map(i=>({id:i.id,label:i.name,group:i.category+(i.sub?" · "+i.sub:"")}));
+  const W=map.max_x-map.min_x, H=map.max_z-map.min_z;
+  let cur=null, mode=null, tmp=[], drag=null;
+  const f1=v=>Math.round(v*10)/10;
+  $("view").innerHTML=`<div class="row"><div><label>Карта</label><select id="z_map">${maps.map(m=>`<option value="${esc(m.id)}" ${m.id===map.id?"selected":""}>${esc(m.name)}</option>`).join("")}</select></div></div>
+   ${ed?`<div class="row" style="margin:10px 0"><button class="btn sec sm" data-draw="circle">+ Круг</button><button class="btn sec sm" data-draw="rect">+ Прямоугольник</button><button class="btn sec sm" data-draw="poly">+ Многоугольник</button>
+   <button class="btn sm" id="z_done" style="display:none">Готово</button><button class="btn sec sm" id="z_cancel" style="display:none">Отмена</button></div>`:""}
+   <div id="z_hint" style="color:var(--mute);font-size:13px;margin:6px 0">Коснитесь зоны, чтобы открыть. Север сверху. Метры игровой карты.</div>
+   <div class="card" style="padding:6px"><svg id="z_svg" viewBox="${map.min_x} ${-map.max_z} ${W} ${H}" style="width:100%;max-height:70vh;background:#0a1220;border-radius:8px;touch-action:none"></svg></div>
+   <div id="z_form"></div>
+   <h2>Все места клёва карты (${zones.length})</h2>
+   <div class="tw"><table><tr><th>Место</th><th>Форма</th><th>Рыб</th><th>Поклёвка</th><th>Статус</th><th></th></tr>
+   ${zones.map(z=>`<tr><td><b>${esc(z.name)}</b><br><small style="color:var(--mute)">${esc(z.id)}</small></td><td>${esc(SHAPES[z.shape])}</td>
+    <td>${z.fish.length?esc(z.fish.length):"как на карте"}</td><td>×${esc(z.bite_mult)}</td><td>${z.enabled?"включено":"<b style='color:var(--warn)'>скрыто</b>"}</td>
+    <td><button class="btn sec sm" data-z="${esc(z.id)}">Открыть</button></td></tr>`).join("")||`<tr><td colspan="6" style="color:var(--mute)">Мест клёва пока нет. В игре рыба тогда выбирается как раньше.</td></tr>`}</table></div>`;
+  $("z_map").onchange=()=>vZones($("z_map").value);
+  const svg=$("z_svg"), NS="http://www.w3.org/2000/svg";
+  const toW=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return [f1(q.x),f1(-q.y)]};
+  const shapeEl=(z,col,w,fillA)=>{let el;const st=`fill="${col}" fill-opacity="${fillA}" stroke="${col}" stroke-width="${w}" vector-effect="non-scaling-stroke"`;
+    if(z.shape==="circle")el=`<circle cx="${z.geom.cx}" cy="${-z.geom.cz}" r="${z.geom.r}" ${st}/>`;
+    else if(z.shape==="rect")el=`<rect x="${z.geom.x1}" y="${-z.geom.z2}" width="${z.geom.x2-z.geom.x1}" height="${z.geom.z2-z.geom.z1}" ${st}/>`;
+    else el=`<polygon points="${z.geom.points.map(p=>p[0]+","+(-p[1])).join(" ")}" ${st}/>`;return el};
+  const center=z=>z.shape==="circle"?[z.geom.cx,z.geom.cz]:z.shape==="rect"?[(z.geom.x1+z.geom.x2)/2,(z.geom.z1+z.geom.z2)/2]:
+    [z.geom.points.reduce((a,p)=>a+p[0],0)/z.geom.points.length,z.geom.points.reduce((a,p)=>a+p[1],0)/z.geom.points.length];
+  const fs=Math.max(W,H)/32;
+  function draw(){
+    let h=""; const gs=(r=>{const m=Math.pow(10,Math.floor(Math.log10(r))),q=r/m;return (q>=5?5:q>=2?2:1)*m})(Math.max(W,H)/6);
+    for(let x=Math.ceil(map.min_x/gs)*gs;x<=map.max_x;x+=gs)h+=`<line x1="${x}" y1="${-map.max_z}" x2="${x}" y2="${-map.min_z}" stroke="#1d2a44" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${x}" y="${-map.min_z-fs*0.3}" font-size="${fs*0.7}" fill="#5d6b88">${x}</text>`;
+    for(let z=Math.ceil(map.min_z/gs)*gs;z<=map.max_z;z+=gs)h+=`<line x1="${map.min_x}" y1="${-z}" x2="${map.max_x}" y2="${-z}" stroke="#1d2a44" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${map.min_x+fs*0.2}" y="${-z-fs*0.2}" font-size="${fs*0.7}" fill="#5d6b88">${z}</text>`;
+    const list=zones.filter(z=>!cur||cur.isNew||z.id!==cur.id);
+    list.forEach(z=>{const c=center(z);const col=z.enabled?"#3b82f6":"#6b7280";
+      h+=`<g data-zid="${esc(z.id)}" style="cursor:pointer">${shapeEl(z,col,2,0.22)}<text x="${c[0]}" y="${-c[1]}" font-size="${fs}" fill="#e5e7eb" text-anchor="middle" pointer-events="none">${esc(z.name)}</text></g>`});
+    if(cur){const z=cur;h+=`<g id="z_cur" style="cursor:move">${shapeEl(z,"#f59e0b",3,0.3)}</g>`;
+      if(z.shape==="polygon")z.geom.points.forEach(p=>h+=`<circle cx="${p[0]}" cy="${-p[1]}" r="${fs*0.25}" fill="#f59e0b"/>`)}
+    if(tmp.length){h+=tmp.map(p=>`<circle cx="${p[0]}" cy="${-p[1]}" r="${fs*0.3}" fill="#22c55e"/>`).join("");
+      if(mode==="poly"&&tmp.length>1)h+=`<polyline points="${tmp.map(p=>p[0]+","+(-p[1])).join(" ")}" fill="none" stroke="#22c55e" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+    svg.innerHTML=h;
+    svg.querySelectorAll("[data-zid]").forEach(g=>g.onclick=e=>{if(mode)return;e.stopPropagation();openZone(zones.find(z=>z.id===g.dataset.zid))});
+    const ce=$("z_cur"); if(ce&&ed)ce.onpointerdown=e=>{if(mode)return;e.preventDefault();ce.setPointerCapture(e.pointerId);drag={start:toW(e),geom:JSON.parse(JSON.stringify(cur.geom))}};
+  }
+  svg.onpointermove=e=>{if(!drag||!cur)return;const p=toW(e),dx=f1(p[0]-drag.start[0]),dz=f1(p[1]-drag.start[1]),g=drag.geom;
+    if(cur.shape==="circle"){cur.geom.cx=f1(g.cx+dx);cur.geom.cz=f1(g.cz+dz)}
+    else if(cur.shape==="rect"){cur.geom.x1=f1(g.x1+dx);cur.geom.x2=f1(g.x2+dx);cur.geom.z1=f1(g.z1+dz);cur.geom.z2=f1(g.z2+dz)}
+    else cur.geom.points=g.points.map(q=>[f1(q[0]+dx),f1(q[1]+dz)]);
+    draw();geomFields()};
+  svg.onpointerup=()=>{drag=null};
+  svg.onclick=e=>{ if(!mode)return; const p=toW(e);
+    if(p[0]<map.min_x||p[0]>map.max_x||p[1]<map.min_z||p[1]>map.max_z)return;
+    if(mode==="poly"){tmp.push(p);draw();hint("Точек: "+tmp.length+". Минимум 3, затем «Готово».");return}
+    tmp.push(p);
+    if(tmp.length===1){draw();hint(mode==="circle"?"Теперь коснитесь края круга":"Теперь коснитесь противоположного угла");return}
+    const a=tmp[0],b=tmp[1];
+    const g=mode==="circle"?{cx:a[0],cz:a[1],r:Math.max(1,f1(Math.hypot(b[0]-a[0],b[1]-a[1])))}:
+      {x1:Math.min(a[0],b[0]),z1:Math.min(a[1],b[1]),x2:Math.max(a[0],b[0])||a[0]+1,z2:Math.max(a[1],b[1])||a[1]+1};
+    if(mode==="rect"&&(g.x2<=g.x1||g.z2<=g.z1)){tmp=[a];return}
+    finishDraw(mode,g)};
+  function hint(t){$("z_hint").textContent=t}
+  function stopDraw(){mode=null;tmp=[];$("z_done")&&($("z_done").style.display="none");$("z_cancel")&&($("z_cancel").style.display="none");hint("Коснитесь зоны, чтобы открыть. Север сверху. Метры игровой карты.")}
+  function finishDraw(shape,g){const s=shape==="poly"?"polygon":shape;stopDraw();
+    let n=1;while(zones.some(z=>z.id==="z_"+map.id+"_"+n))n++;
+    openZone({id:"z_"+map.id+"_"+n,map_id:map.id,name:"Новое место",shape:s,geom:g,depth_min:null,depth_max:null,bottom_type:"",vegetation:"",bite_mult:1,rare_mult:1,fish:[],baits:[],notes:"",priority:0,enabled:true},true)}
+  document.querySelectorAll("[data-draw]").forEach(b=>b.onclick=()=>{mode=b.dataset.draw;tmp=[];cur=null;$("z_form").innerHTML="";
+    $("z_cancel").style.display="";$("z_done").style.display=mode==="poly"?"":"none";draw();
+    hint(mode==="poly"?"Коснитесь карты, чтобы поставить точки контура. Минимум 3.":mode==="circle"?"Коснитесь центра круга":"Коснитесь первого угла")});
+  if(ed){$("z_cancel").onclick=()=>{stopDraw();draw()};
+    $("z_done").onclick=()=>{if(tmp.length<3){toast("Нужно минимум 3 точки",false);return}finishDraw("poly",{points:tmp.slice()})}}
+  document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{openZone(zones.find(z=>z.id===b.dataset.z));window.scrollTo({top:0,behavior:"smooth"})});
+
+  let getBaits=null;
+  function geomFields(){const z=cur,el=$("zg");if(!el||!z)return;
+    if(z.shape==="polygon"){const t=$("zg_pts");if(t&&document.activeElement!==t)t.value=z.geom.points.map(p=>p.join(", ")).join("\n")}
+    else Object.keys(z.geom).forEach(k=>{const i=$("zg_"+k);if(i&&document.activeElement!==i)i.value=z.geom[k]})}
+  function openZone(z,isNew){
+    cur=JSON.parse(JSON.stringify(z));cur.isNew=!!isNew;draw();
+    const dis=ed?"":"disabled";
+    const gl={circle:[["cx","Центр X"],["cz","Центр Z"],["r","Радиус"]],rect:[["x1","X от"],["z1","Z от"],["x2","X до"],["z2","Z до"]]}[cur.shape];
+    const fz=Object.fromEntries((cur.fish||[]).map(e=>[e.id,e.weight]));
+    $("z_form").innerHTML=`<h2>${isNew?"Новое место клёва":esc(cur.name)} <small style="color:var(--mute)">${esc(SHAPES[cur.shape])}</small></h2><div class="card">
+     <div class="row"><div><label>Название</label><input id="zf_name" value="${esc(cur.name)}" ${dis}></div>
+      <div><label>ID (латиницей)</label><input id="zf_id" value="${esc(cur.id)}" ${isNew&&ed?"":"disabled"}></div>
+      <div><label>Приоритет (при пересечении выше побеждает)</label><input id="zf_pr" type="number" step="1" value="${esc(cur.priority)}" ${dis}></div></div>
+     <div id="zg"><label>Координаты, м</label>${cur.shape==="polygon"?
+       `<textarea id="zg_pts" rows="5" ${dis} style="width:100%">${esc(cur.geom.points.map(p=>p.join(", ")).join("\n"))}</textarea><small style="color:var(--mute)">По строке на точку: X, Z</small>`:
+       `<div class="row">${gl.map(([k,l])=>`<div><label>${l}</label><input id="zg_${k}" type="number" step="any" value="${esc(cur.geom[k])}" ${dis}></div>`).join("")}</div>`}</div>
+     <div class="row"><div><label>Глубина от, м (пусто — любая)</label><input id="zf_d0" type="number" step="any" value="${cur.depth_min??""}" ${dis}></div>
+      <div><label>Глубина до, м</label><input id="zf_d1" type="number" step="any" value="${cur.depth_max??""}" ${dis}></div>
+      <div><label>Тип дна</label><input id="zf_bt" value="${esc(cur.bottom_type)}" ${dis}></div>
+      <div><label>Растительность</label><input id="zf_veg" value="${esc(cur.vegetation)}" ${dis}></div></div>
+     <div class="row"><div><label>Шанс поклёвки ×  (0 — не клюёт, 1 — как обычно, до 5)</label><input id="zf_bite" type="number" step="any" value="${esc(cur.bite_mult)}" ${dis}></div>
+      <div><label>Редкая рыба ×  (необычная/редкая/легендарная)</label><input id="zf_rare" type="number" step="any" value="${esc(cur.rare_mult)}" ${dis}></div></div>
+     <label>Рыба в этом месте. Если не отмечено ничего — рыба как на всей карте. Число — вес: 1 обычный, 2 вдвое чаще, 0 нет.</label>
+     <div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">
+      ${fishAll.map(f=>`<label style="display:flex;gap:8px;align-items:center;margin:3px 0;color:var(--text);font-size:14px"><input type="checkbox" data-zf="${esc(f.id)}" style="width:auto" ${f.id in fz?"checked":""} ${dis}>
+       <span style="flex:1">${esc(f.name)}${f.enabled?"":" (отключена)"}</span><input type="number" step="any" data-zw="${esc(f.id)}" value="${f.id in fz?esc(fz[f.id]):1}" style="width:80px" ${dis}></label>`).join("")}</div>
+     <label>Любимые наживки места (клюёт быстрее)</label><div id="zf_baits"></div>
+     <label>Заметка</label><input id="zf_notes" value="${esc(cur.notes)}" ${dis}>
+     <label><input type="checkbox" id="zf_en" style="width:auto" ${cur.enabled?"checked":""} ${dis}> Место включено (скрытое в игре не действует)</label>
+     <label>Причина (обязательно)</label><input id="zf_rs">
+     <div class="row" style="margin-top:10px">${ed?`<button class="btn" id="zf_save">Сохранить</button>`:""}
+      ${ed&&!isNew?`<button class="btn sec" id="zf_copy">Копировать</button><button class="btn bad" id="zf_del">Удалить</button>`:""}
+      <button class="btn sec" id="zf_close">Закрыть</button></div></div><div id="zf_hist"></div>`;
+    getBaits=picker("zf_baits",baitOpts,cur.baits||[],ed);
+    const readGeom=()=>{if(cur.shape==="polygon"){const pts=$("zg_pts").value.split("\n").map(l=>l.split(/[,;\s]+/).filter(Boolean).map(Number)).filter(p=>p.length===2&&p.every(isFinite));cur.geom={points:pts};}
+      else Object.keys(cur.geom).forEach(k=>{const v=parseFloat($("zg_"+k).value);if(isFinite(v))cur.geom[k]=v})};
+    $("zg").querySelectorAll("input,textarea").forEach(i=>i.oninput=()=>{readGeom();draw()});
+    $("zf_close").onclick=()=>{cur=null;$("z_form").innerHTML="";draw()};
+    if(!isNew)rpc("admin_zone_history",{p_id:cur.id}).then(h=>{if(h.length)$("zf_hist").innerHTML=`<h2>История изменений</h2><div class="tw"><table><tr><th>Дата</th><th>Админ</th><th>Действие</th><th>Причина</th></tr>${h.map(x=>`<tr><td>${esc(fdt(x.created_at))}</td><td>${esc(x.admin_email)}</td><td>${esc(x.action)}</td><td>${esc(x.reason)}</td></tr>`).join("")}</table></div>`}).catch(()=>{});
+    if(!ed)return;
+    $("zf_save").onclick=async()=>{try{readGeom();
+      const fish=[...document.querySelectorAll("[data-zf]")].filter(c=>c.checked).map(c=>({id:c.dataset.zf,weight:parseFloat(document.querySelector(`[data-zw="${c.dataset.zf}"]`).value)}));
+      const num=id=>{const v=$(id).value.trim();return v===""?null:parseFloat(v)};
+      await rpc("admin_zone_save",{p_id:isNew?$("zf_id").value.trim():cur.id,p_map:map.id,p_reason:$("zf_rs").value,p_data:{
+        name:$("zf_name").value,shape:cur.shape,geom:cur.geom,depth_min:num("zf_d0"),depth_max:num("zf_d1"),bottom_type:$("zf_bt").value,
+        vegetation:$("zf_veg").value,bite_mult:parseFloat($("zf_bite").value),rare_mult:parseFloat($("zf_rare").value),fish,baits:getBaits(),
+        notes:$("zf_notes").value,priority:parseInt($("zf_pr").value,10)||0,enabled:$("zf_en").checked}});
+      toast("Сохранено");vZones(map.id)}catch(e){toast(errText(e),false)}};
+    if($("zf_copy"))$("zf_copy").onclick=()=>{const c=JSON.parse(JSON.stringify(z));let n=2;while(zones.some(q=>q.id===cur.id+"_"+n))n++;c.id=cur.id+"_"+n;c.name=cur.name+" (копия)";
+      const off=Math.max(W,H)/40;if(c.shape==="circle"){c.geom.cx+=off;c.geom.cz+=off}else if(c.shape==="rect"){c.geom.x1+=off;c.geom.x2+=off;c.geom.z1+=off;c.geom.z2+=off}else c.geom.points=c.geom.points.map(p=>[p[0]+off,p[1]+off]);
+      openZone(c,true)};
+    if($("zf_del"))$("zf_del").onclick=async()=>{if(!confirm("Удалить место «"+cur.name+"»?"))return;
+      try{await rpc("admin_zone_delete",{p_id:cur.id,p_reason:$("zf_rs").value});toast("Удалено");vZones(map.id)}catch(e){toast(errText(e),false)}};
+    $("z_form").scrollIntoView({behavior:"smooth"});
+  }
+  draw();
 }
 
 async function vAudit(){

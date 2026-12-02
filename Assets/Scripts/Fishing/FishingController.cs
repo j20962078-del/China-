@@ -40,6 +40,7 @@ namespace ChinaFishing
 
         float waitTimer, biteTimer, nibbleTimer;
         bool noFishHere, groundbaitActive, hookRisk;
+        MapZoneSync.Zone zone;   // место клёва под поплавком (с сервера); null — зоны нет
         FishDef hooked; float hookedWeight, hookedLength;
 
         public float tension, stamina, dist, startDist;
@@ -347,12 +348,13 @@ namespace ChinaFishing
         void BeginWaiting()
         {
             hooked = PickFish(out hookedWeight, out hookedLength);
-            noFishHere = hooked == null;
+            noFishHere = hooked == null || (zone != null && zone.bite_mult <= 0f);
             if (noFishHere) { waitTimer = 18f; Msg("Пока тихо. Рыба не клюёт — подождите или смените место и наживку."); }
             else
             {
                 bool pref = GameData.Likes(hooked, Bait);
                 waitTimer = Random.Range(5f, 13f) / Efficiency() * (pref ? 0.7f : 1.4f);
+                if (zone != null) { waitTimer /= Mathf.Max(0.2f, zone.bite_mult); if (MapZoneSync.LikesBait(zone, Game.S.bait)) waitTimer *= 0.8f; }
                 Msg("Ожидайте поклёвку…");
             }
             nibbleTimer = Random.Range(2f, 4f);
@@ -365,6 +367,7 @@ namespace ChinaFishing
             float depth = -WorldBuilder.H(target.x, target.z);
             float depthEff = Mathf.Min(depth, SinkReach);   // грузило определяет, докуда дойдёт наживка
             float hookMax = HookMax;
+            zone = MapZoneSync.Find(target.x, target.z, depth);
             bool lure = Bait.cat == ItemCategory.Приманки;
             var cands = new List<FishDef>(); var wts = new List<float>(); float sum = 0f;
             foreach (var f in GameData.Fish)
@@ -383,6 +386,11 @@ namespace ChinaFishing
                 if (f.maxW < 1f && Hook.power > 1.1f) k *= 0.5f;     // крупный крючок для мелочи
                 if (f.rarity == Rarity.Легендарная && Game.S.level < 3) k *= 0.3f;
                 if (f.rarity != Rarity.Обычная) k *= 1f + Mathf.Min(0.6f, Game.S.level * 0.04f);
+                if (zone != null)
+                {
+                    k *= MapZoneSync.FishWeight(zone, f);
+                    if (f.rarity != Rarity.Обычная) k *= zone.rare_mult;
+                }
                 if (k <= 0.0001f) continue;
                 cands.Add(f); wts.Add(k); sum += k;
             }
@@ -687,8 +695,8 @@ namespace ChinaFishing
             {
                 // рыба не нашлась — через время пробуем снова (рыба могла подойти)
                 hooked = PickFish(out hookedWeight, out hookedLength);
-                noFishHere = hooked == null;
-                waitTimer = noFishHere ? 18f : Random.Range(3f, 8f) / Efficiency();
+                noFishHere = hooked == null || (zone != null && zone.bite_mult <= 0f);
+                waitTimer = noFishHere ? 18f : Random.Range(3f, 8f) / Efficiency() / (zone != null ? Mathf.Max(0.2f, zone.bite_mult) : 1f);
                 return;
             }
             biteTimer = 1.3f + 0.45f * Float_.power;
