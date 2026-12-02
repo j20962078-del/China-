@@ -25,6 +25,8 @@ namespace ChinaFishing
 
         static Sprite circle;
 
+        public const float MiniX = 132f;   // миникарта правее слотов наживки и прикормки
+        RawImage baitSlot, groundSlot;
         RawImage mini; Text clockT, tempT, coordT, chatT, northT;
         CanvasGroup chatGroup; RectTransform chatBox, inputRow;
         InputField input;
@@ -93,6 +95,7 @@ namespace ChinaFishing
             var h = go.gameObject.AddComponent<HudRef>();
             I = h;
             h.BuildMini(go);
+            h.BuildBaitSlots(go);
             h.BuildChat(go);
             ChatClient.Create(h);
             RodStands.Create();
@@ -102,12 +105,40 @@ namespace ChinaFishing
             return h;
         }
 
+        // ---------- слоты наживки и прикормки (слева от миникарты); нажатие — окно «Выберите компонент» ----------
+        RawImage Slot(Transform p, float y, bool gb)
+        {
+            var back = UIKit.Img(p, new Color(0, 0, 0, 0.55f), false); back.raycastTarget = true;
+            UIKit.At(back.rectTransform, new Vector2(0, 1), new Vector2(20, y), new Vector2(92, 92));
+            var fr = UIKit.Img(back.transform, new Color(1, 1, 1, 0.9f), false); UIKit.Stretch(fr.rectTransform); fr.raycastTarget = false;
+            var inner = UIKit.Img(back.transform, new Color(0.05f, 0.07f, 0.09f, 1f), false); UIKit.Stretch(inner.rectTransform, 3, 3, 3, 3); inner.raycastTarget = false;
+            var ic = UIKit.R("Значок", back.transform); UIKit.Stretch(ic, 6, 6, 6, 6);
+            var ri = ic.gameObject.AddComponent<RawImage>(); ri.raycastTarget = false;
+            var b = back.gameObject.AddComponent<Button>(); b.targetGraphic = back;
+            b.onClick.AddListener(() => { if (GameUI.I != null) GameUI.I.OpenPicker(gb); });
+            return ri;
+        }
+
+        void BuildBaitSlots(RectTransform p)
+        {
+            baitSlot = Slot(p, -20, false);
+            groundSlot = Slot(p, -122, true);
+        }
+
+        void RefreshSlots()
+        {
+            if (Game.S == null || baitSlot == null) return;
+            var b = GameData.GetItem(Game.S.bait); var g = GameData.GetItem(Game.S.groundbaitSel);
+            baitSlot.texture = b != null ? IconFactory.Get(b) : null; baitSlot.color = b != null ? Color.white : Color.clear;
+            groundSlot.texture = g != null ? IconFactory.Get(g) : null; groundSlot.color = g != null ? Color.white : Color.clear;
+        }
+
         // ---------- миникарта ----------
         void BuildMini(RectTransform p)
         {
             const float S = 230f;
             var ring = UIKit.Img(p, new Color(0, 0, 0, 0.55f), false); ring.sprite = Circle;
-            UIKit.At(ring.rectTransform, new Vector2(0, 1), new Vector2(20, -20), new Vector2(S + 12, S + 12));
+            UIKit.At(ring.rectTransform, new Vector2(0, 1), new Vector2(MiniX, -20), new Vector2(S + 12, S + 12));
 
             ring.raycastTarget = true;
             var rb = ring.gameObject.AddComponent<Button>(); rb.targetGraphic = ring;
@@ -351,6 +382,7 @@ namespace ChinaFishing
         {
             var gm = GameManager.I;
             if (gm == null || gm.player == null) return;
+            RefreshSlots();
 
             // чат: гаснет сам; пока открыт ввод — виден
             float idle = Time.unscaledTime - lastMsg;

@@ -29,11 +29,14 @@ namespace ChinaFishing
         void Build(RectTransform r)
         {
             box = r;
-            UIKit.At(r, new Vector2(0.5f, 1f), new Vector2(0, -150), new Vector2(300, 210));
-            var bg = UIKit.Img(r, new Color(0.03f, 0.10f, 0.14f, 0.80f)); UIKit.Stretch(bg.rectTransform);
+            // квадратное окошко справа от миникарты, как на референсе
+            UIKit.At(r, new Vector2(0f, 1f), new Vector2(HudRef.MiniX + 242f + 24f, -20), new Vector2(236, 236));
+            var frame = UIKit.Img(r, new Color(1, 1, 1, 0.75f), false); UIKit.Stretch(frame.rectTransform);
+            var bg = UIKit.Img(r, new Color(0.04f, 0.12f, 0.16f, 0.92f), false); UIKit.Stretch(bg.rectTransform, 3, 3, 3, 3);
+            var num = UIKit.Txt(r, "1", 40, Color.white, TextAnchor.LowerLeft, FontStyle.Bold); UIKit.Stretch(num.rectTransform, 12, 8, 8, 8);   // номер удочки
 
             // поплавочный режим: вода и поплавок
-            floatBox = UIKit.R("Поплавок-окно", r); UIKit.Stretch(floatBox, 10, 10, 10, 10);
+            floatBox = UIKit.R("Поплавок-окно", r); UIKit.Stretch(floatBox, 6, 6, 6, 6);
             var water = UIKit.Img(floatBox, new Color(0.12f, 0.45f, 0.55f, 0.85f), false);
             water.rectTransform.anchorMin = new Vector2(0, 0); water.rectTransform.anchorMax = new Vector2(1, 0.5f);
             water.rectTransform.offsetMin = water.rectTransform.offsetMax = Vector2.zero;
@@ -45,10 +48,10 @@ namespace ChinaFishing
             var keel = UIKit.Img(floatBody, Color.white, false); keel.rectTransform.anchorMin = new Vector2(0.4f, 0f); keel.rectTransform.anchorMax = new Vector2(0.6f, 0.2f); keel.rectTransform.offsetMin = keel.rectTransform.offsetMax = Vector2.zero;
 
             // фидерный режим: кончик удилища
-            feederBox = UIKit.R("Кончик-окно", r); UIKit.Stretch(feederBox, 10, 10, 10, 10);
+            feederBox = UIKit.R("Кончик-окно", r); UIKit.Stretch(feederBox, 6, 6, 6, 6);
             tipBar = UIKit.R("Кончик", feederBox);
             tipBar.anchorMin = tipBar.anchorMax = new Vector2(0f, 0.5f); tipBar.pivot = new Vector2(0f, 0.5f);
-            tipBar.anchoredPosition = new Vector2(10, 0); tipBar.sizeDelta = new Vector2(250, 8);
+            tipBar.anchoredPosition = new Vector2(10, 0); tipBar.sizeDelta = new Vector2(200, 8);
             var bar = tipBar.gameObject.AddComponent<Image>(); bar.color = new Color(0.1f, 0.1f, 0.12f); bar.raycastTarget = false;
             var bulb = UIKit.Img(tipBar, new Color(0.98f, 0.85f, 0.2f)); bulb.rectTransform.anchorMin = bulb.rectTransform.anchorMax = new Vector2(1, 0.5f); bulb.rectTransform.sizeDelta = new Vector2(16, 16); bulb.rectTransform.anchoredPosition = Vector2.zero;
 
