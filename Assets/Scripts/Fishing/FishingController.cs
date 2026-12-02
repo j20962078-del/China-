@@ -242,13 +242,16 @@ namespace ChinaFishing
         IEnumerator CastRoutine()
         {
             SetState(FState.Заброс);
+            // длинные поплавочные/фидерные удилища забрасываются медленнее: удилище поднимается вертикально и хлёстко идёт вперёд, как на видео
+            float total = Style == FishingStyle.Spinning ? 0.75f : 1.0f;
             float t = 0f; bool launched = false; castT = 0f;
-            while (t < 0.75f)
+            while (t < total)
             {
-                t += Time.deltaTime; player.castAnim = Mathf.Clamp01(t / 0.75f);
-                if (!launched && t >= 0.3f)
+                t += Time.deltaTime; player.castAnim = Mathf.Clamp01(t / total);
+                if (!launched && t >= total * 0.4f)
                 {
                     launched = true;
+                    Bite().Nibble(3.4f);   // хлёст удилища в момент заброса
                     AudioManager.I?.Cast();
                     castStart = player.model.rodTip.position; castT = 0f;
                     bobber.gameObject.SetActive(true); line.enabled = true;

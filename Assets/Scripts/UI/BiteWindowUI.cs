@@ -30,22 +30,23 @@ namespace ChinaFishing
         {
             box = r;
             // квадратное окошко справа от миникарты, как на референсе
-            UIKit.At(r, new Vector2(0f, 1f), new Vector2(HudRef.MiniX + 242f + 24f, -20), new Vector2(236, 236));
-            var frame = UIKit.Img(r, new Color(1, 1, 1, 0.75f), false); UIKit.Stretch(frame.rectTransform);
-            var bg = UIKit.Img(r, new Color(0.04f, 0.12f, 0.16f, 0.92f), false); UIKit.Stretch(bg.rectTransform, 3, 3, 3, 3);
-            var num = UIKit.Txt(r, "1", 40, Color.white, TextAnchor.LowerLeft, FontStyle.Bold); UIKit.Stretch(num.rectTransform, 12, 8, 8, 8);   // номер удочки
+            UIKit.At(r, new Vector2(0f, 1f), new Vector2(HudRef.MiniX + 242f + 24f, -24), new Vector2(210, 210));
+            var frame = UIKit.Img(r, new Color(0.82f, 0.86f, 0.9f, 0.95f), false); UIKit.Stretch(frame.rectTransform);
+            var bg = UIKit.Img(r, new Color(0.04f, 0.10f, 0.09f, 0.97f), false); UIKit.Stretch(bg.rectTransform, 3, 3, 3, 3);
+            var num = UIKit.Txt(r, "1", 42, new Color(0.05f, 0.05f, 0.05f), TextAnchor.LowerLeft); UIKit.Stretch(num.rectTransform, 12, 8, 8, 8);   // номер удочки
 
-            // поплавочный режим: вода и поплавок
+            // поплавочный режим (как на видео): тёмная зелёная вода, красно-жёлтый поплавок с рябью, белая леска наискосок
             floatBox = UIKit.R("Поплавок-окно", r); UIKit.Stretch(floatBox, 6, 6, 6, 6);
-            var water = UIKit.Img(floatBox, new Color(0.12f, 0.45f, 0.55f, 0.85f), false);
-            water.rectTransform.anchorMin = new Vector2(0, 0); water.rectTransform.anchorMax = new Vector2(1, 0.5f);
-            water.rectTransform.offsetMin = water.rectTransform.offsetMax = Vector2.zero;
+            var ripple = UIKit.Img(floatBox, new Color(1, 1, 1, 0.10f)); ripple.rectTransform.anchorMin = ripple.rectTransform.anchorMax = new Vector2(0.5f, 0.52f); ripple.rectTransform.sizeDelta = new Vector2(70, 24);
+            var ln = UIKit.Img(floatBox, new Color(1, 1, 1, 0.9f), false); ln.rectTransform.anchorMin = ln.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            ln.rectTransform.pivot = new Vector2(0.5f, 0f); ln.rectTransform.sizeDelta = new Vector2(3, 90); ln.rectTransform.anchoredPosition = new Vector2(14, 0); ln.rectTransform.localRotation = Quaternion.Euler(0, 0, -16f);
             floatBody = UIKit.R("Поплавок", floatBox);
-            UIKit.At(floatBody, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18, 120));
-            floatBody.pivot = new Vector2(0.5f, 0.35f);
-            var stick = UIKit.Img(floatBody, new Color(0.98f, 0.85f, 0.2f), false); stick.rectTransform.anchorMin = new Vector2(0.4f, 0.55f); stick.rectTransform.anchorMax = new Vector2(0.6f, 1f); stick.rectTransform.offsetMin = stick.rectTransform.offsetMax = Vector2.zero;
-            var body = UIKit.Img(floatBody, new Color(0.9f, 0.2f, 0.15f)); body.rectTransform.anchorMin = new Vector2(0.05f, 0.18f); body.rectTransform.anchorMax = new Vector2(0.95f, 0.58f); body.rectTransform.offsetMin = body.rectTransform.offsetMax = Vector2.zero;
-            var keel = UIKit.Img(floatBody, Color.white, false); keel.rectTransform.anchorMin = new Vector2(0.4f, 0f); keel.rectTransform.anchorMax = new Vector2(0.6f, 0.2f); keel.rectTransform.offsetMin = keel.rectTransform.offsetMax = Vector2.zero;
+            UIKit.At(floatBody, new Vector2(0.5f, 0.5f), new Vector2(0, 14), new Vector2(26, 88));
+            floatBody.pivot = new Vector2(0.5f, 0.2f);
+            var stick = UIKit.Img(floatBody, new Color(0.85f, 0.2f, 0.15f), false); stick.rectTransform.anchorMin = new Vector2(0.42f, 0.4f); stick.rectTransform.anchorMax = new Vector2(0.58f, 0.92f); stick.rectTransform.offsetMin = stick.rectTransform.offsetMax = Vector2.zero;
+            var tipBall = UIKit.Img(floatBody, new Color(0.9f, 0.15f, 0.12f)); tipBall.rectTransform.anchorMin = new Vector2(0.25f, 0.84f); tipBall.rectTransform.anchorMax = new Vector2(0.75f, 1f); tipBall.rectTransform.offsetMin = tipBall.rectTransform.offsetMax = Vector2.zero;
+            var body = UIKit.Img(floatBody, new Color(0.85f, 0.16f, 0.1f)); body.rectTransform.anchorMin = new Vector2(0.05f, 0.1f); body.rectTransform.anchorMax = new Vector2(0.95f, 0.42f); body.rectTransform.offsetMin = body.rectTransform.offsetMax = Vector2.zero;
+            var ring = UIKit.Img(floatBody, new Color(0.95f, 0.8f, 0.1f), false); ring.rectTransform.anchorMin = new Vector2(0.1f, 0.06f); ring.rectTransform.anchorMax = new Vector2(0.9f, 0.16f); ring.rectTransform.offsetMin = ring.rectTransform.offsetMax = Vector2.zero;
 
             // фидерный режим: кончик удилища
             feederBox = UIKit.R("Кончик-окно", r); UIKit.Stretch(feederBox, 6, 6, 6, 6);
