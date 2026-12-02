@@ -234,6 +234,7 @@ namespace ChinaFishing
             bool lure = Bait.cat == ItemCategory.Приманки;
             if (lure && Rig.id != "rig_spin") Msg("Приманки лучше работают со спиннинговой проводкой.");
             else if (!lure && Rig.id == "rig_spin") Msg("Для спиннинговой проводки лучше брать приманку.");
+            DetectStyle(); player.sideCast = Style == FishingStyle.Spinning;   // у спиннинга свой, боковой заброс
             player.castAnim = 0f;
             castCo = StartCoroutine(CastRoutine());
         }

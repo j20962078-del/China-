@@ -8,13 +8,25 @@ namespace ChinaFishing
     // Названия берутся из кода карт (KamMap.Id / AmurMap.Id). Рейтинги и описания — в таблице Maps ниже, правятся в одном месте.
     public class MapSelectUI : MonoBehaviour
     {
-        class MapEntry { public string id, name, desc; public int donk, spin, floatRod; }
+        class MapEntry { public string id, name, desc, photo; public int donk, spin, floatRod; }
 
         static readonly MapEntry[] Maps =
         {
-            new MapEntry { id = KamMap.Id,  name = "Камышевское озеро", desc = "Тихое деревенское озеро с мостками и камышами. Хорошо для донной и поплавочной ловли.", donk = 5, spin = 2, floatRod = 4 },
+            new MapEntry { id = KamMap.Id, photo = "UI/map_kamyshevskoe", name = "Камышевское озеро", desc = "Тихое деревенское озеро с мостками и камышами. Хорошо для донной и поплавочной ловли.", donk = 5, spin = 2, floatRod = 4 },
             new MapEntry { id = AmurMap.Id, name = "Река Амур",         desc = "Широкая река с глубинами и крупной рыбой. Подходит для спиннинга и донной снасти.",      donk = 4, spin = 4, floatRod = 2 },
         };
+
+        static Texture2D Photo(MapEntry m)
+        {
+            if (m.photo == null) return GameUI.MenuBg();
+            var ta = Resources.Load<TextAsset>(m.photo);
+            if (ta == null) return GameUI.MenuBg();
+            var t = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (!t.LoadImage(ta.bytes, true)) return GameUI.MenuBg();
+            t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear;
+            return t;
+        }
+        Texture2D[] photos;
 
         RawImage pano;
         Text title, desc;
@@ -47,8 +59,9 @@ namespace ChinaFishing
             var bg = UIKit.R("Фон", r); UIKit.Stretch(bg);
             var bgi = bg.gameObject.AddComponent<Image>(); bgi.color = new Color(0.04f, 0.06f, 0.08f, 1f);
             pano = UIKit.R("Панорама", r).gameObject.AddComponent<RawImage>(); UIKit.Stretch(pano.rectTransform, 0, 260, 0, 0);
-            var tex = GameUI.MenuBg();
-            if (tex != null) { pano.texture = tex; pano.uvRect = new Rect(0, 0.15f, 1, 0.7f); } else pano.color = new Color(0.1f, 0.3f, 0.4f);
+            photos = new Texture2D[Maps.Length];
+            for (int i = 0; i < Maps.Length; i++) photos[i] = Photo(Maps[i]);
+            pano.color = Color.white;
             pano.raycastTarget = false;
 
             // название и описание
@@ -82,7 +95,7 @@ namespace ChinaFishing
                 var fr = UIKit.Img(strip, new Color(1, 1, 1, 0.15f)); UIKit.At(fr.rectTransform, new Vector2(0, 0), new Vector2(i * 440, 0), new Vector2(420, 230));
                 var b = fr.gameObject.AddComponent<Button>(); b.targetGraphic = fr; fr.raycastTarget = true; b.onClick.AddListener(() => Show(k));
                 var im = UIKit.R("Картинка", fr.transform).gameObject.AddComponent<RawImage>(); UIKit.Stretch(im.rectTransform, 6, 6, 6, 6); im.raycastTarget = false;
-                if (tex != null) { im.texture = tex; im.uvRect = new Rect(i * 0.25f, 0.2f, 0.5f, 0.6f); }
+                if (photos[i] != null) { im.texture = photos[i]; im.uvRect = new Rect(0, 0.1f, 1, 0.8f); }
                 var lab = UIKit.Img(fr.transform, new Color(0, 0, 0, 0.6f), false); UIKit.At(lab.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 6), new Vector2(408, 56));
                 var lt = UIKit.Txt(lab.transform, Maps[i].name, 32, Color.white); UIKit.Stretch(lt.rectTransform);
                 thumbFrames[i] = fr;
@@ -94,6 +107,7 @@ namespace ChinaFishing
             sel = Mathf.Clamp(i, 0, Maps.Length - 1);
             var m = Maps[sel];
             title.text = m.name; desc.text = m.desc;
+            if (photos != null && photos[sel] != null) { pano.texture = photos[sel]; pano.uvRect = new Rect(0, 0.1f, 1, 0.8f); }
             Stars(starRows[0], m.donk); Stars(starRows[1], m.spin); Stars(starRows[2], m.floatRod);
             for (int k = 0; k < thumbFrames.Length; k++) thumbFrames[k].color = k == sel ? new Color(0.96f, 0.64f, 0.16f, 1f) : new Color(1, 1, 1, 0.15f);
         }

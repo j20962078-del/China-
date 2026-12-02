@@ -54,7 +54,7 @@ namespace ChinaFishing
             safe = UIKit.R("Безопасная область", canvasRt); UIKit.Stretch(safe);
             root = safe; ApplySafeArea();
 
-            BuildHud(); BiteWindowUI.Create(hudR); BuildMenu(); BuildShop(); BuildInventory(); BuildCollection(); BuildMap(); BuildSettings(); BuildResult(); BuildTutorial();
+            BuildHud(); BiteWindowUI.Create(hudR); picker = ComponentPickerUI.Build(hudR); BuildMenu(); BuildShop(); BuildInventory(); BuildCollection(); BuildMap(); BuildSettings(); BuildResult(); BuildTutorial();
             UIManager.Create(this);   // окна зданий: Магазин, Рынок, Кафе
             HideAllPanels();
             Game.Changed += Refresh;
@@ -192,7 +192,7 @@ namespace ChinaFishing
             fightFill.rectTransform.offsetMin = fightFill.rectTransform.offsetMax = Vector2.zero;
             var fm = UIKit.Img(fightBar, Color.white); fm.raycastTarget = false; fm.sprite = HudRef.Circle;
             fightFishMark = fm.rectTransform; fightFishMark.anchorMin = fightFishMark.anchorMax = new Vector2(0f, 0.5f); fightFishMark.sizeDelta = new Vector2(30, 30);
-            btnBait = B(hudR, "Наживка", UIKit.Panel2, new Vector2(0.5f, 0), new Vector2(-130, 110), new Vector2(700, 80), () => CycleBait(), 28);
+            btnBait = B(hudR, "Наживка", UIKit.Panel2, new Vector2(0.5f, 0), new Vector2(-130, 110), new Vector2(700, 80), () => picker.Open(), 28);
             btnBait.GetComponent<RectTransform>().pivot = new Vector2(0.5f, 0); btnBait.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, 100);
             hudBait = btnBait.GetComponentInChildren<Text>();
 
@@ -331,7 +331,7 @@ namespace ChinaFishing
             menuMoney = Label(menuR, "", 36, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(1000, 50), TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
         }
 
-        MapSelectUI mapSel;
+        MapSelectUI mapSel; ComponentPickerUI picker;
         static Texture2D logoTex;
         static Texture2D LoadLogo()
         {

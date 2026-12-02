@@ -141,6 +141,7 @@ namespace ChinaFishing
         float vy, walkPhase, speedSmooth;
         public bool frozen;           // во время рыбалки
         public bool fishingPose;
+        public bool sideCast;         // спиннинг: заброс сбоку (боковой взмах), а не из-за головы
         public float castAnim = -1f;  // 0..1 во время заброса, -1 если нет
         public float fightShake;
         Vector3 faceDir = Vector3.forward;
@@ -192,11 +193,13 @@ namespace ChinaFishing
         }
 
         // Пока удочка стоит на подставке и в руках ничего нет (не идёт ловля) — вид удочки в руке скрыт, второй удочки быть не должно
+        bool rodHidden;
         void UpdateRodVisibility()
         {
             if (model == null || model.rod == null) return;
             var fc = FishingController.I;
             bool onStand = RodStands.I != null && RodStands.I.Items.Count > 0 && fc != null && fc.state == FState.Нет;
+            rodHidden = onStand;
             if (model.rod.gameObject.activeSelf == onStand) model.rod.gameObject.SetActive(!onStand);
         }
 
@@ -281,8 +284,17 @@ namespace ChinaFishing
             }
             else if (fishingPose && speedSmooth < 0.3f) armA = -62f + Mathf.Sin(Time.time * 2f) * 1.5f + Mathf.Sin(Time.time * 40f) * fightShake * 4f * 0.32f;
             else armA = -42f + swing * 0.12f;      // удочку несём ровно: рука почти не качается
-            m.armR.localRotation = Quaternion.Euler(armA, 0, 5f);
-            m.rod.gameObject.SetActive(true);
+            if (castAnim >= 0f && sideCast)
+            {
+                // боковой хлёсткий заброс: рука идёт ниже и отводится в сторону, корпус слегка поворачивается
+                float ct = castAnim;
+                armA = ct < 0.4f ? Mathf.Lerp(-70f, -95f, ct / 0.4f) : Mathf.Lerp(-95f, -50f, (ct - 0.4f) / 0.6f);
+                float sideSwing = ct < 0.4f ? Mathf.Lerp(8f, 60f, ct / 0.4f) : Mathf.Lerp(60f, -10f, (ct - 0.4f) / 0.6f);
+                m.armR.localRotation = Quaternion.Euler(armA, 0f, sideSwing);
+                m.torso.localRotation = Quaternion.Euler(0f, (ct < 0.4f ? Mathf.Lerp(0f, 22f, ct / 0.4f) : Mathf.Lerp(22f, -12f, (ct - 0.4f) / 0.6f)), 0f);
+            }
+            else m.armR.localRotation = Quaternion.Euler(armA, 0, 5f);
+            m.rod.gameObject.SetActive(!rodHidden);   // скрыта, пока удочка стоит на подставке
         }
     }
 
