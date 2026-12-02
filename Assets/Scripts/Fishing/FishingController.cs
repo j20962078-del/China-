@@ -33,6 +33,7 @@ namespace ChinaFishing
         public float castDistance;
 
         Transform bobber;
+        public Transform BobberTransform { get { return bobber; } }   // для живого вида поплавка в окошке поклёвки
         LineRenderer line;
         Vector3 bobberPos, castStart;
         float castT, castDur = 0.9f;

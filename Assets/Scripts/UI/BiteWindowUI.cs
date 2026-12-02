@@ -13,6 +13,8 @@ namespace ChinaFishing
 
         RectTransform box, floatBox, feederBox, floatBody, tipBar;
         float nibble, phase;
+        // живой вид поплавка: отдельная камера рисует в маленькую текстуру
+        Camera liveCam; RenderTexture liveRT; RawImage liveImg;
 
         public static BiteWindowUI Create(Transform hudRoot)
         {
@@ -24,7 +26,28 @@ namespace ChinaFishing
             return I;
         }
 
-        void OnDestroy() { if (I == this) I = null; }
+        void OnDestroy()
+        {
+            if (I == this) I = null;
+            if (liveRT != null) { liveRT.Release(); Destroy(liveRT); }
+        }
+
+        // Камера ставится рядом с поплавком сверху-сбоку со стороны игрока и смотрит на него; если поплавка нет — рисованный запасной вид
+        bool UpdateLiveView(FishingController fc)
+        {
+            var bob = fc.BobberTransform;
+            bool ok = liveCam != null && bob != null && bob.gameObject.activeInHierarchy;
+            if (liveImg != null && liveImg.gameObject.activeSelf != ok) liveImg.gameObject.SetActive(ok);
+            if (liveCam != null) liveCam.enabled = ok;
+            if (!ok) return false;
+            Vector3 p = bob.position;
+            Vector3 toPlayer = fc.player != null ? fc.player.transform.position - p : Vector3.back;
+            toPlayer.y = 0f; if (toPlayer.sqrMagnitude < 0.01f) toPlayer = Vector3.back;
+            toPlayer.Normalize();
+            liveCam.transform.position = p + toPlayer * 0.55f + Vector3.up * 0.38f;
+            liveCam.transform.LookAt(p + Vector3.up * 0.06f);
+            return true;
+        }
 
         void Build(RectTransform r)
         {
@@ -48,6 +71,15 @@ namespace ChinaFishing
             var body = UIKit.Img(floatBody, new Color(0.85f, 0.16f, 0.1f)); body.rectTransform.anchorMin = new Vector2(0.05f, 0.1f); body.rectTransform.anchorMax = new Vector2(0.95f, 0.42f); body.rectTransform.offsetMin = body.rectTransform.offsetMax = Vector2.zero;
             var ring = UIKit.Img(floatBody, new Color(0.95f, 0.8f, 0.1f), false); ring.rectTransform.anchorMin = new Vector2(0.1f, 0.06f); ring.rectTransform.anchorMax = new Vector2(0.9f, 0.16f); ring.rectTransform.offsetMin = ring.rectTransform.offsetMax = Vector2.zero;
 
+            liveImg = UIKit.R("Живой вид", floatBox).gameObject.AddComponent<RawImage>(); UIKit.Stretch(liveImg.rectTransform); liveImg.raycastTarget = false;
+            liveRT = new RenderTexture(320, 320, 16); liveRT.name = "ВидПоплавка";
+            liveImg.texture = liveRT; liveImg.gameObject.SetActive(false);
+            var cg = new GameObject("Камера поплавка"); cg.transform.SetParent(transform, false);
+            liveCam = cg.AddComponent<Camera>();
+            liveCam.targetTexture = liveRT; liveCam.fieldOfView = 38f; liveCam.nearClipPlane = 0.03f; liveCam.farClipPlane = 120f;
+            liveCam.clearFlags = CameraClearFlags.Skybox; liveCam.depth = -10; liveCam.enabled = false;
+            var al = cg.GetComponent<AudioListener>(); if (al != null) Destroy(al);
+
             // фидерный режим: кончик удилища
             feederBox = UIKit.R("Кончик-окно", r); UIKit.Stretch(feederBox, 6, 6, 6, 6);
             tipBar = UIKit.R("Кончик", feederBox);
@@ -56,6 +88,7 @@ namespace ChinaFishing
             var bar = tipBar.gameObject.AddComponent<Image>(); bar.color = new Color(0.1f, 0.1f, 0.12f); bar.raycastTarget = false;
             var bulb = UIKit.Img(tipBar, new Color(0.98f, 0.85f, 0.2f)); bulb.rectTransform.anchorMin = bulb.rectTransform.anchorMax = new Vector2(1, 0.5f); bulb.rectTransform.sizeDelta = new Vector2(16, 16); bulb.rectTransform.anchoredPosition = Vector2.zero;
 
+            num.transform.SetAsLastSibling();   // номер удочки поверх живого вида
             phase = Random.value * 10f;
             box.gameObject.SetActive(false);
         }
@@ -74,7 +107,7 @@ namespace ChinaFishing
                 else if (st == FishingStyle.Feeder) show = fc.state == FState.Поклёвка;   // только настоящая поклёвка
             }
             if (box.gameObject.activeSelf != show) box.gameObject.SetActive(show);
-            if (!show) { nibble = 0f; return; }
+            if (!show) { nibble = 0f; if (liveCam != null) liveCam.enabled = false; return; }
 
             float dt = Time.deltaTime;
             phase += dt * 9.5f;
@@ -84,7 +117,10 @@ namespace ChinaFishing
 
             floatBox.gameObject.SetActive(st == FishingStyle.Float);
             feederBox.gameObject.SetActive(st == FishingStyle.Feeder);
-            if (st == FishingStyle.Float)
+            bool live = st == FishingStyle.Float && UpdateLiveView(fc);
+            if (st != FishingStyle.Float && liveCam != null) liveCam.enabled = false;
+            if (live) { }   // поплавок живой: качает его сама игра
+            else if (st == FishingStyle.Float)
             {
                 float idle = Mathf.Sin(phase * 0.7f) * 3.5f;
                 float dip = -k * 16f + Mathf.Sin(phase * 2.8f) * (k > 0.05f ? 4f : 0f);
