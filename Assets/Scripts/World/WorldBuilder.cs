@@ -134,7 +134,8 @@ namespace ChinaFishing
             root = new GameObject("Мир").transform;
             var env = new GameObject("Окружение").transform; env.SetParent(root, false);
 
-            kam = KamMap.Load();
+            // выбор карты в меню: «amur» — пропускаем Камышевское озеро (экран выбора карт сохраняет start_map и перезапускает сцену)
+            kam = PlayerPrefs.GetString("start_map", "") == AmurMap.Id ? null : KamMap.Load();
             KamMap.Data = kam;
             if (kam != null)
             {

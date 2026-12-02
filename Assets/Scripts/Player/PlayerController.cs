@@ -21,6 +21,9 @@ namespace ChinaFishing
         public RodBend rodBend;   // изгиб удилища (есть только у 3D-моделей)
 
         // Меняет удочку в руке: для удилищ с 3D-моделью — модель (торец рукояти за ладонью, вершинка вперёд), иначе простая базовая
+        // Крен удилища вокруг своей оси, градусы: кольца должны смотреть вбок. Если на телефоне смотрят не туда — меняйте 90 на -90, 0 или 180.
+        public const float RodRollDeg = 90f;
+
         public void SetRod(ItemDef d)
         {
             if (rodVisual != null) Object.Destroy(rodVisual.gameObject);
@@ -33,11 +36,11 @@ namespace ChinaFishing
                 // у модели удилище лежит вдоль Z; поворот -90° вокруг X кладёт его вдоль оси Y точки хвата
                 var axis = new GameObject("Ось").transform;
                 axis.SetParent(rodVisual, false);
-                axis.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                axis.localRotation = Quaternion.Euler(0f, RodRollDeg, 0f) * Quaternion.Euler(-90f, 0f, 0f);   // сначала кладём вдоль Y, затем крен вокруг оси удилища
                 mdl.transform.SetParent(axis, false);
                 mdl.transform.localPosition = new Vector3(0, 0, -RodModels.Grip);
                 mdl.transform.localRotation = Quaternion.identity;
-                float len = d.length > 0.5f ? d.length : 3f;
+                float len = d != null && d.length > 0.5f ? d.length : 3f;
                 rodTip.localPosition = new Vector3(0, len - RodModels.Grip, 0);
                 rodBend = rodVisual.gameObject.AddComponent<RodBend>();
                 rodBend.Init(mdl, rodTip);
@@ -188,9 +191,19 @@ namespace ChinaFishing
             model.SetRod(GameData.GetItem(rodApplied));
         }
 
+        // Пока удочка стоит на подставке и в руках ничего нет (не идёт ловля) — вид удочки в руке скрыт, второй удочки быть не должно
+        void UpdateRodVisibility()
+        {
+            if (model == null || model.rod == null) return;
+            var fc = FishingController.I;
+            bool onStand = RodStands.I != null && RodStands.I.Items.Count > 0 && fc != null && fc.state == FState.Нет;
+            if (model.rod.gameObject.activeSelf == onStand) model.rod.gameObject.SetActive(!onStand);
+        }
+
         void Update()
         {
             SyncRod();
+            UpdateRodVisibility();
             if (WorldBuilder.I == null || !WorldBuilder.I.HasGround) return;
             Vector2 mv = (frozen || Inp.UiBlocking) ? Vector2.zero : Inp.Move;
             float yaw = cam != null ? cam.yaw : 0f;
@@ -266,7 +279,7 @@ namespace ChinaFishing
                 float t = castAnim;
                 armA = t < 0.4f ? Mathf.Lerp(-70f, -150f, t / 0.4f) : Mathf.Lerp(-150f, -45f, (t - 0.4f) / 0.6f);
             }
-            else if (fishingPose && speedSmooth < 0.3f) armA = -62f + Mathf.Sin(Time.time * 2f) * 1.5f + Mathf.Sin(Time.time * 40f) * fightShake * 4f;
+            else if (fishingPose && speedSmooth < 0.3f) armA = -62f + Mathf.Sin(Time.time * 2f) * 1.5f + Mathf.Sin(Time.time * 40f) * fightShake * 4f * 0.32f;
             else armA = -42f + swing * 0.12f;      // удочку несём ровно: рука почти не качается
             m.armR.localRotation = Quaternion.Euler(armA, 0, 5f);
             m.rod.gameObject.SetActive(true);

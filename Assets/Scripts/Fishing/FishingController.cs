@@ -105,6 +105,24 @@ namespace ChinaFishing
 
         void Msg(string s) { if (OnMessage != null) OnMessage(s); }
         FishBite bite;
+
+        // ---- стиль ловли и серия лёгких клевков ----
+        public FishingStyle Style = FishingStyle.None;
+        int seriesLeft; float seriesT; bool seriesDone;
+
+        // Определяет стиль по категории удилища и настраивает пружину поклёвки под него
+        public void DetectStyle()
+        {
+            Style = FishingStyles.Detect(Rod, Rig);
+            Bite().Configure(Style);
+        }
+
+        // Клевок: гнёт вершинку и качает поплавок/кончик в окошке поклёвки
+        void DoNibble(float k)
+        {
+            Bite().Nibble(k);
+            if (BiteWindowUI.I != null) BiteWindowUI.I.Pulse(k);
+        }
         // Поклёвка гнёт вершинку удилища; компонент создаётся при первом обращении, удилище подставляется заново (оно меняется в рюкзаке)
         FishBite Bite()
         {
@@ -313,6 +331,7 @@ namespace ChinaFishing
         {
             if (state != FState.Нет || player == null || cam == null) return;
             var f = string.IsNullOrEmpty(c.fishId) ? null : GameData.GetFish(c.fishId);
+            DetectStyle(); seriesLeft = 0; seriesDone = false;
             hooked = f; hookedWeight = c.weight; hookedLength = c.length; noFishHere = f == null;
             hookRisk = f != null && c.weight > HookMax;
             target = new Vector3(c.x, WorldBuilder.WaterLevel, c.z); bobberPos = target;
@@ -324,7 +343,7 @@ namespace ChinaFishing
                 biteTimer = 3.5f; biteWindowLeft = biteTimer;
                 AudioManager.I?.Bite();
                 SetState(FState.Поклёвка);
-                Bite().Nibble(1.4f);
+                DoNibble(1.4f);
                 Msg("Клюёт! Быстро нажмите «Подсечка»!");
             }
             else
@@ -347,6 +366,7 @@ namespace ChinaFishing
 
         void BeginWaiting()
         {
+            DetectStyle(); seriesLeft = 0; seriesDone = false;
             hooked = PickFish(out hookedWeight, out hookedLength);
             noFishHere = hooked == null || (zone != null && zone.bite_mult <= 0f);
             if (noFishHere) { waitTimer = 18f; Msg("Пока тихо. Рыба не клюёт — подождите или смените место и наживку."); }
@@ -688,7 +708,21 @@ namespace ChinaFishing
             {
                 nibbleTimer = Random.Range(2.5f, 6f);
                 bobberPos += new Vector3(Random.Range(-0.06f, 0.06f), 0, Random.Range(-0.06f, 0.06f));
-                Bite().Nibble(0.5f);   // лёгкий клевок виден на вершинке
+                DoNibble(0.5f);   // лёгкий клевок виден на вершинке
+            }
+            // серия лёгких клевков за несколько секунд до настоящей поклёвки: 2–4 штуки, каждый чуть сильнее
+            if (!noFishHere && Style != FishingStyle.Spinning && !seriesDone && waitTimer < 6f && waitTimer > 2.5f)
+            {
+                seriesDone = true; seriesLeft = Random.Range(2, 5); seriesT = 0.2f;
+            }
+            if (seriesLeft > 0)
+            {
+                seriesT -= Time.deltaTime;
+                if (seriesT <= 0f)
+                {
+                    DoNibble(0.45f + 0.2f * (4 - seriesLeft));
+                    seriesLeft--; seriesT = Random.Range(0.5f, 1.3f);
+                }
             }
             if (waitTimer > 0f) return;
             if (noFishHere)
@@ -706,14 +740,14 @@ namespace ChinaFishing
             AudioManager.I?.Bite();
             if (biteKind == BiteKind.Тяжёлая) Vibrate(2); else Haptics.Vibrate(biteKind == BiteKind.Лёгкая ? 35 : 70);   // сила вибрации зависит от типа поклёвки
             SetState(FState.Поклёвка);
-            Bite().Nibble(biteKind == BiteKind.Лёгкая ? 0.9f : (biteKind == BiteKind.Средняя ? 1.6f : 2.6f));
+            DoNibble(biteKind == BiteKind.Лёгкая ? 0.9f : (biteKind == BiteKind.Средняя ? 1.6f : 2.6f));
             Msg("Клюёт! Быстро нажмите «Подсечка»!");
         }
 
         void UpdateBite()
         {
             biteTimer -= Time.deltaTime; biteWindowLeft = biteTimer;
-            if (Random.value < 2.5f * Time.deltaTime) Bite().Nibble(0.8f);   // пока можно подсекать, вершинка подрагивает
+            if (Random.value < 2.5f * Time.deltaTime) DoNibble(0.8f);   // пока можно подсекать, вершинка подрагивает
             if (biteTimer > 0f) return;
             // поклёвка пропущена: наживка НЕ списывается повторно, ловля продолжается
             AudioManager.I?.Fail();

@@ -54,7 +54,7 @@ namespace ChinaFishing
             safe = UIKit.R("Безопасная область", canvasRt); UIKit.Stretch(safe);
             root = safe; ApplySafeArea();
 
-            BuildHud(); BuildMenu(); BuildShop(); BuildInventory(); BuildCollection(); BuildMap(); BuildSettings(); BuildResult(); BuildTutorial();
+            BuildHud(); BiteWindowUI.Create(hudR); BuildMenu(); BuildShop(); BuildInventory(); BuildCollection(); BuildMap(); BuildSettings(); BuildResult(); BuildTutorial();
             UIManager.Create(this);   // окна зданий: Магазин, Рынок, Кафе
             HideAllPanels();
             Game.Changed += Refresh;
@@ -315,13 +315,37 @@ namespace ChinaFishing
             var shade = UIKit.R("Затемнение", menuR); UIKit.Stretch(shade);
             var si = shade.gameObject.AddComponent<Image>(); si.color = new Color(0, 0.05f, 0.1f, bgTex != null ? 0.12f : 0.35f); si.raycastTarget = false;
             var mid = new Vector2(0.5f, 0.5f);
-            Label(menuR, "China Fishing", 112, mid, new Vector2(0, 210), new Vector2(1400, 140), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
-            Label(menuR, "Рыбалка у деревенского озера", 40, mid, new Vector2(0, 110), new Vector2(1200, 60), TextAnchor.MiddleCenter, Color.white);
-            B(menuR, "Играть", UIKit.Green, mid, new Vector2(0, -50), new Vector2(720, 130), () => GameManager.I.Play(), 62);
+            var logo = LoadLogo();
+            if (logo != null)
+            {
+                var li = UIKit.R("Логотип", menuR).gameObject.AddComponent<RawImage>(); li.texture = logo; li.raycastTarget = false;
+                UIKit.At(li.rectTransform, mid, new Vector2(0, 190), new Vector2(760, 760f * logo.height / logo.width));
+            }
+            else
+            {
+                Label(menuR, "CHINA FISHING", 112, mid, new Vector2(0, 210), new Vector2(1400, 140), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+                Label(menuR, "Рыбалка у деревенского озера", 40, mid, new Vector2(0, 110), new Vector2(1200, 60), TextAnchor.MiddleCenter, Color.white);
+            }
+            mapSel = MapSelectUI.Build(menuR);
+            B(menuR, "Играть", UIKit.Green, mid, new Vector2(0, -250), new Vector2(720, 130), () => mapSel.Open(), 62);   // сначала выбор карты, «Войти» запускает игру
             menuMoney = Label(menuR, "", 36, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(1000, 50), TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
         }
 
+        MapSelectUI mapSel;
+        static Texture2D logoTex;
+        static Texture2D LoadLogo()
+        {
+            if (logoTex != null) return logoTex;
+            var ta = Resources.Load<TextAsset>("UI/logo");
+            if (ta == null) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (!t.LoadImage(ta.bytes, true)) return null;
+            t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear;
+            logoTex = t; return t;
+        }
+
         static Texture2D menuBgTex;
+        internal static Texture2D MenuBg() { return LoadMenuBg(); }
         static Texture2D LoadMenuBg()
         {
             if (menuBgTex != null) return menuBgTex;
