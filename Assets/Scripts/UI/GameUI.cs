@@ -221,6 +221,21 @@ namespace ChinaFishing
             powerFill = UIKit.Img(powerBox, UIKit.Accent); powerFill.rectTransform.anchorMin = Vector2.zero; powerFill.rectTransform.anchorMax = new Vector2(0.5f, 1); powerFill.rectTransform.offsetMin = powerFill.rectTransform.offsetMax = Vector2.zero;
             Label(powerBox, "Сила заброса", 26, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400, 40), TextAnchor.MiddleCenter);
 
+            // круг силы заброса: по кругу заполняется кольцо, в центре проценты
+            powerRingR = UIKit.R("Круг силы заброса", hudR); UIKit.At(powerRingR, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(150, 150)); powerRingR.pivot = new Vector2(0.5f, 0);
+            var prb = UIKit.Img(powerRingR, new Color(0, 0, 0, 0.55f), false); prb.sprite = HudRef.Circle; UIKit.Stretch(prb.rectTransform);
+            powerRing = UIKit.Img(powerRingR, Color.white, false); powerRing.sprite = HudRef.Icon("ring"); UIKit.Stretch(powerRing.rectTransform, 5, 5, 5, 5);
+            powerRing.type = Image.Type.Filled; powerRing.fillMethod = Image.FillMethod.Radial360; powerRing.fillOrigin = 2; powerRing.fillClockwise = true; powerRing.fillAmount = 0f;
+            powerPct = Label(powerRingR, "0", 46, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(140, 70), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            powerRingR.gameObject.SetActive(false);
+
+            // счётчик катушки: расстояние до поплавка в метрах
+            spoolR = UIKit.R("Счётчик катушки", hudR); UIKit.At(spoolR, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(220, 90)); spoolR.pivot = new Vector2(0.5f, 0);
+            spoolT = Label(spoolR, "", 34, new Vector2(0.5f, 1), Vector2.zero, new Vector2(220, 44), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold); spoolT.rectTransform.pivot = new Vector2(0.5f, 1);
+            var spb = UIKit.Img(spoolR, new Color(0, 0, 0, 0.55f), false); spb.sprite = HudRef.Circle; UIKit.At(spb.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 0), new Vector2(44, 44)); spb.rectTransform.pivot = new Vector2(0.5f, 0);
+            var spi = UIKit.Img(spb.transform, Color.white, false); spi.sprite = HudRef.Icon("reel"); spi.enabled = spi.sprite != null; UIKit.Stretch(spi.rectTransform, 8, 8, 8, 8);   // значка катушки в ресурсах пока нет — тогда остаётся кружок
+            spoolR.gameObject.SetActive(false);
+
             biteBox = UIKit.R("Окно подсечки", hudR); UIKit.At(biteBox, new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(520, 30));
             var bbg = UIKit.Img(biteBox, new Color(0, 0, 0, 0.55f)); UIKit.Stretch(bbg.rectTransform);
             biteFill = UIKit.Img(biteBox, UIKit.Red); biteFill.rectTransform.anchorMin = Vector2.zero; biteFill.rectTransform.anchorMax = Vector2.one; biteFill.rectTransform.offsetMin = biteFill.rectTransform.offsetMax = Vector2.zero;
@@ -248,7 +263,9 @@ namespace ChinaFishing
             staminaBox.gameObject.SetActive(false);
             hudDist.gameObject.SetActive(false);
             hudDir.gameObject.SetActive(false);
-            powerBox.gameObject.SetActive(s == FState.Замах);
+            powerBox.gameObject.SetActive(false);   // вместо полосы — круг с процентами
+            powerRingR.gameObject.SetActive(s == FState.Замах);
+            spoolR.gameObject.SetActive(s == FState.Заброс || s == FState.Ожидание || s == FState.Поклёвка || s == FState.Вываживание);
             biteBox.gameObject.SetActive(s == FState.Поклёвка);
             joyArea.gameObject.SetActive(true);
             RefreshStats();
@@ -287,7 +304,17 @@ namespace ChinaFishing
             var f = FishingController.I;
             if (msgTimer > 0f) { msgTimer -= Time.deltaTime; if (msgTimer <= 0f) hudMsg.transform.parent.gameObject.SetActive(false); }
             hudHint.text = f.HintForState();
-            if (f.state == FState.Замах) powerFill.rectTransform.anchorMax = new Vector2(f.power, 1);
+            if (f.state == FState.Замах)
+            {
+                powerFill.rectTransform.anchorMax = new Vector2(f.power, 1);
+                powerRing.fillAmount = f.power; powerPct.text = Mathf.RoundToInt(f.power * 100f).ToString();
+            }
+            var bob = f.BobberTransform;
+            if (spoolR.gameObject.activeSelf && bob != null && f.player != null)
+            {
+                var d3 = bob.position - f.player.transform.position; d3.y = 0f;
+                spoolT.text = d3.magnitude.ToString("0.0").Replace('.', ',');
+            }
             if (f.state == FState.Поклёвка) biteFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(f.biteWindowLeft / 2f), 1);
             if (f.state == FState.Вываживание)
             {
@@ -332,6 +359,8 @@ namespace ChinaFishing
             menuMoney = Label(menuR, "", 36, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(1000, 50), TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
         }
 
+        // сила заброса кругом с процентами и счётчик катушки (как на видео)
+        RectTransform powerRingR, spoolR; Image powerRing; Text powerPct, spoolT;
         MapSelectUI mapSel; ComponentPickerUI picker;
         static Texture2D logoTex;
         static Texture2D LoadLogo()
