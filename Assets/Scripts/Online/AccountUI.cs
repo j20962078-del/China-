@@ -38,6 +38,7 @@ namespace ChinaFishing
             FishCatalogSync.Create();
             ShopCatalogSync.Create();
             MapZoneSync.Create();
+            ModelSync.Create();
             if (!ServerConfig.IsConfigured) { Open(Scr.Offline); return; }
             Open(Scr.Login); // пока идёт проверка сессии — закрыто экраном входа
             if (!auth.LoggedIn) return;

@@ -35,24 +35,29 @@ namespace ChinaFishing
 
         static string Path_(string file) { return "Fish/" + file + "/" + file; }
 
-        public static bool Has(FishDef f) { return f != null && Resources.Load<GameObject>(Path_(FileOf(f.id))) != null; }
+        public static bool Has(FishDef f) { return f != null && (ModelSync.Has("fish", f.id) || Resources.Load<GameObject>(Path_(FileOf(f.id))) != null); }
 
         // Новая рыба: корень в нуле, центр тела в корне, полная длина (с хвостом) = lengthM. Null, если модели нет.
         public static GameObject Create(FishDef f, float lengthM)
         {
             if (f == null) return null;
             string file = FileOf(f.id);
-            var prefab = Resources.Load<GameObject>(Path_(file));
-            if (prefab == null) return null;
+            var ext = ModelSync.Clone("fish", f.id);   // модель, загруженная из админ-панели, важнее встроенной
+            GameObject prefab = null;
+            if (ext == null)
+            {
+                prefab = Resources.Load<GameObject>(Path_(file));
+                if (prefab == null) return null;
+            }
 
             var root = new GameObject("Рыба_" + f.name);
-            var model = Object.Instantiate(prefab);
+            var model = ext != null ? ext : Object.Instantiate(prefab);
             model.name = "Модель";
             model.transform.SetParent(root.transform, false);
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
             model.transform.localScale = Vector3.one;
-            ApplyMaterials(model, file);
+            if (ext == null) ApplyMaterials(model, file);
 
             // корень только что создан в нуле без поворота, поэтому мировые границы = локальные
             Bounds b = new Bounds(); bool has = false;

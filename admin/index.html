@@ -75,6 +75,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(
 </div>
 <div id="toast" class="hidden"></div>
 
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // Публичные значения (те же, что в server_config.json игры). service_role сюда НЕЛЬЗЯ.
@@ -101,6 +102,9 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   map_not_found:"Карта не найдена", bad_bounds:"Границы карты: «до» должно быть больше «от»", bad_zone_id:"ID места: 2–40 символов, латиница в нижнем регистре, цифры, _",
   zone_id_taken:"Такой ID уже занят другой картой", zone_fields_required:"Заполните название и форму места", bad_geometry:"Форма места некорректна (круг: радиус 0.5+; многоугольник: 3–64 точки)",
   bad_depth:"Глубина «до» не может быть меньше «от»", bad_zone_fish:"Список рыб места некорректен (рыба должна быть в каталоге, вес 0–100)", zone_not_found:"Место клёва не найдено",
+  bad_model_id:"ID модели: 2–40 символов, латиница в нижнем регистре, цифры, _", bad_model_size:"Файл должен быть от 1 байта до 20 МБ", bad_model_hash:"Не удалось посчитать контрольную сумму файла",
+  version_mismatch:"Версия изменилась, пока шла загрузка. Повторите", bad_target:"Привязка некорректна: такой рыбы или товара нет", bad_scale:"Масштаб от 0.01 до 100",
+  model_not_found:"Модель не найдена", version_not_found:"Такой версии нет",
   bad_item_id:"ID товара: 2–60 символов, латиница в нижнем регистре, цифры, _", item_fields_required:"Заполните название и категорию",
   bad_sale:"Акционная цена должна быть меньше обычной", item_not_found:"Товар не найден", item_builtin:"Товар из игры нельзя удалить, его можно скрыть",
   bad_status_id:"ID статуса: 2–24 символа, латиница в нижнем регистре, цифры, _", bad_title:"Название: 1–40 символов",
@@ -108,7 +112,7 @@ const ERR = {forbidden:"Нет прав на это действие", reason_re
   status_not_found:"Такого статуса нет", not_granted:"Этот статус у игрока не выдан", bad_list:"Список ID: от 1 до 500 номеров", bad_mode:"Некорректное действие", cannot_ban_admin:"Администратора заблокировать нельзя", not_admin:"Это не администратор"};
 function toast(msg, ok=true){const t=$("toast");t.textContent=msg;t.className=ok?"ok":"err";
   clearTimeout(toast.h);toast.h=setTimeout(()=>t.className="hidden",3500)}
-function errText(e){const m=(e&&e.message)||String(e);return ERR[m]||m}
+function errText(e){const m=(e&&e.message)||String(e);if(m.includes("models_target_uq"))return "К этой рыбе или товару уже привязана другая модель";return ERR[m]||m}
 async function rpc(name,args){const {data,error}=await sb.rpc(name,args||{});if(error)throw error;return data}
 
 // Разделы: perm — нужное право; stage — этап, в котором раздел появится
@@ -117,7 +121,7 @@ const SECTIONS = [
  {id:"players",t:"Игроки",perm:"players.view",fn:vPlayers},{id:"testers",t:"Тестовые аккаунты",perm:"statuses.grant",fn:vTesters},{id:"statuses",t:"Права и статусы",perm:"statuses.grant",fn:vStatuses},
  {id:"fish",t:"Рыбы",perm:"fish.view",fn:vFish},{id:"economy",t:"Экономика",perm:"economy.prices",fn:vEconomy},{id:"zones",t:"Места клёва",perm:"maps.view",fn:()=>vZones()},{id:"maps",t:"Карты",perm:"maps.view",fn:vMaps},
  {id:"shop",t:"Магазин и товары",perm:"shop.view",fn:()=>vShop("all")},{id:"tackle",t:"Снасти",perm:"shop.view",fn:()=>vShop("tackle")},{id:"baits",t:"Приманки и прикормки",perm:"shop.view",fn:()=>vShop("baits")},
- {id:"models",t:"3D-модели",stage:8},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
+ {id:"models",t:"3D-модели",perm:"models.view",fn:vModels},{id:"inv",t:"Инвентари",stage:"2b"},{id:"quests",t:"Задания и достижения",stage:9},
  {id:"events",t:"События и турниры",stage:9},{id:"chat",t:"Глобальный чат",stage:10},{id:"settings",t:"Настройки игры",stage:4},
  {id:"server",t:"Сервер",stage:11},
  {id:"audit",t:"Логи",perm:"audit.view",fn:vAudit},
@@ -690,6 +694,103 @@ async function vZones(mapId){
     $("z_form").scrollIntoView({behavior:"smooth"});
   }
   draw();
+}
+
+// ===== Этап 8: 3D-модели (GLB) =====
+const MCAT={fish:"Рыбы",rod:"Удочки",reel:"Катушки",tackle:"Снасти",bait:"Наживки и приманки",boat:"Лодки",clothes:"Одежда",env:"Окружение",other:"Другое"};
+const MBIND={none:"Не привязана",fish:"К рыбе",item:"К товару"};
+const modelUrl=p=>SUPABASE_URL+"/storage/v1/object/public/models/"+p;
+async function sha256Hex(buf){const h=await crypto.subtle.digest("SHA-256",buf);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("")}
+function viewerHtml(src,m){const o=m?`orientation="${m.rot_x||0}deg ${m.rot_y||0}deg ${m.rot_z||0}deg" scale="${m.scale||1} ${m.scale||1} ${m.scale||1}"`:"";
+  return `<model-viewer id="mv" src="${esc(src)}" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="1" ${o} style="width:100%;height:320px;background:#0a1220;border-radius:10px"></model-viewer>`}
+async function checkGlb(file){
+  if(!file)throw new Error("Выберите файл .glb");
+  if(!/\.glb$/i.test(file.name))throw new Error("Нужен файл формата .glb");
+  if(file.size>20*1024*1024)throw new Error("Файл больше 20 МБ");
+  const buf=await file.arrayBuffer(); const dv=new DataView(buf);
+  if(buf.byteLength<20||dv.getUint32(0,true)!==0x46546C67)throw new Error("Это не GLB-файл (нет заголовка glTF)");
+  if(dv.getUint32(4,true)!==2)throw new Error("Поддерживается только glTF версии 2");
+  if(dv.getUint32(8,true)!==buf.byteLength)throw new Error("GLB повреждён: размер в заголовке не совпадает");
+  return buf;
+}
+async function uploadModel(id,file,data,reason){
+  const buf=await checkGlb(file); const hash=await sha256Hex(buf);
+  const ver=await rpc("admin_model_next_version",{p_id:id}); const path=id+"/v"+ver+".glb";
+  const up=await sb.storage.from("models").upload(path,new Blob([buf],{type:"model/gltf-binary"}),{contentType:"model/gltf-binary",upsert:false});
+  if(up.error)throw up.error;
+  try{await rpc("admin_model_register",{p_id:id,p_data:data,p_version:ver,p_size:buf.byteLength,p_sha256:hash,p_reason:reason})}
+  catch(e){await sb.storage.from("models").remove([path]).catch(()=>{});throw e}
+}
+async function vModels(){
+  const list=await rpc("admin_models_list"); const ed=can("models.edit");
+  $("view").innerHTML=`<p style="color:var(--mute);font-size:13px">Модели в формате GLB. Модель, привязанная к рыбе или товару, заменяет встроенную в игре: игра скачивает её один раз, проверяет контрольную сумму и хранит на устройстве. Обновление APK не нужно.</p>
+  ${ed?`<button class="btn" id="m_new">+ Загрузить модель</button>`:""}
+  <div class="tw" style="margin-top:10px"><table><tr><th>Модель</th><th>Категория</th><th>Привязка</th><th>Версия</th><th>Статус</th><th></th></tr>
+  ${list.map(m=>`<tr><td><b>${esc(m.name)}</b><br><small style="color:var(--mute)">${esc(m.id)}</small></td><td>${esc(MCAT[m.category])}</td>
+   <td>${esc(MBIND[m.target_type])}${m.target_id?"<br><small>"+esc(m.target_id)+"</small>":""}</td><td>v${esc(m.current_version)} из ${m.versions.length}</td>
+   <td>${m.enabled?"включена":"<b style='color:var(--warn)'>выключена</b>"}</td><td><button class="btn sec sm" data-m="${esc(m.id)}">Открыть</button></td></tr>`).join("")||`<tr><td colspan="6" style="color:var(--mute)">Моделей пока нет.</td></tr>`}</table></div>`;
+  document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>vModelEdit(list.find(m=>m.id===b.dataset.m)));
+  if(ed)$("m_new").onclick=()=>vModelEdit(null);
+}
+async function vModelEdit(m){
+  const isNew=!m, ed=can("models.edit");
+  const fish=(await rpc("admin_fish_list")).fish, shop=await rpc("admin_shop_list").catch(()=>[]);
+  const x=m||{id:"",name:"",category:"fish",target_type:"none",target_id:null,enabled:true,scale:1,rot_x:0,rot_y:0,rot_z:0,off_x:0,off_y:0,off_z:0,notes:"",versions:[],current_version:null};
+  const hist=isNew?[]:await rpc("admin_model_history",{p_id:x.id}).catch(()=>[]);
+  const dis=ed?"":"disabled";
+  const cur=x.versions.find(v=>v.version===x.current_version);
+  const num=(id,l,v)=>`<div><label>${l}</label><input id="${id}" type="number" step="any" value="${esc(v)}" ${dis}></div>`;
+  $("view").innerHTML=`<button class="btn sec sm" id="m_back">← К списку моделей</button>
+  <h2>${isNew?"Новая модель":esc(x.name)} ${isNew?"":`<small style="color:var(--mute)">${esc(x.id)}</small>`}</h2>
+  <div id="m_view">${cur?viewerHtml(modelUrl(cur.path),x):`<div class="card" style="color:var(--mute)">Выберите файл .glb — здесь появится просмотр. Вращайте пальцем, масштаб — щипком.</div>`}</div>
+  <div class="card">
+   ${ed?`<label>${isNew?"Файл модели (.glb, до 20 МБ)":"Новая версия файла (необязательно)"}</label><input id="m_file" type="file" accept=".glb,model/gltf-binary">`:""}
+   <div class="row"><div><label>ID (латиницей)</label><input id="m_id" value="${esc(x.id)}" ${isNew&&ed?"":"disabled"}></div>
+    <div><label>Название</label><input id="m_name" value="${esc(x.name)}" ${dis}></div>
+    <div><label>Категория</label><select id="m_cat" ${dis}>${Object.entries(MCAT).map(([k,v])=>`<option value="${k}" ${x.category===k?"selected":""}>${v}</option>`).join("")}</select></div></div>
+   <div class="row"><div><label>Привязка</label><select id="m_tt" ${dis}>${Object.entries(MBIND).map(([k,v])=>`<option value="${k}" ${x.target_type===k?"selected":""}>${v}</option>`).join("")}</select></div>
+    <div><label>Рыба или товар</label><select id="m_tid" ${dis}></select></div></div>
+   <div class="row">${num("m_sc","Масштаб",x.scale)}${num("m_rx","Поворот X°",x.rot_x)}${num("m_ry","Поворот Y°",x.rot_y)}${num("m_rz","Поворот Z°",x.rot_z)}</div>
+   <div class="row">${num("m_ox","Сдвиг X, м",x.off_x)}${num("m_oy","Сдвиг Y, м",x.off_y)}${num("m_oz","Сдвиг Z, м",x.off_z)}</div>
+   <small style="color:var(--mute)">Рыба: нос должен смотреть вперёд (+Z), длина подгоняется в игре автоматически. Удилище: вдоль оси Z, размер подгоняется под длину из карточки товара. Если модель в игре смотрит назад, поставьте поворот Y = 180. Просмотр выше показывает масштаб и поворот сразу; сдвиг виден только в игре.</small>
+   <label>Заметка</label><input id="m_notes" value="${esc(x.notes)}" ${dis}>
+   <label><input type="checkbox" id="m_en" style="width:auto" ${x.enabled?"checked":""} ${dis}> Модель включена</label>
+   <label>Причина (обязательно)</label><input id="m_rs">
+   <div class="row" style="margin-top:10px">${ed?`<button class="btn" id="m_save">${isNew?"Загрузить и сохранить":"Сохранить"}</button>`:""}${ed&&!isNew?`<button class="btn bad" id="m_del">Удалить модель</button>`:""}</div></div>
+  ${x.versions.length?`<h2>Версии</h2><div class="tw"><table><tr><th>Версия</th><th>Дата</th><th>Размер</th><th>Кто</th><th></th></tr>${x.versions.map(v=>`<tr><td>v${esc(v.version)}${v.version===x.current_version?" <b style='color:var(--ok)'>(в игре)</b>":""}</td><td>${esc(fdt(v.created_at))}</td>
+   <td>${esc((v.size_bytes/1048576).toFixed(2))} МБ</td><td>${esc(v.created_by||"")}</td><td><button class="btn sec sm" data-vw="${esc(v.path)}">Смотреть</button>
+   ${ed&&v.version!==x.current_version?` <button class="btn sec sm" data-rb="${esc(v.version)}">Откатить сюда</button>`:""}</td></tr>`).join("")}</table></div>`:""}
+  ${hist.length?`<h2>История изменений</h2><div class="tw"><table><tr><th>Дата</th><th>Админ</th><th>Действие</th><th>Причина</th></tr>${hist.map(h=>`<tr><td>${esc(fdt(h.created_at))}</td><td>${esc(h.admin_email)}</td><td>${esc(h.action)}</td><td>${esc(h.reason)}</td></tr>`).join("")}</table></div>`:""}`;
+  $("m_back").onclick=()=>open_("models");
+  const fillT=()=>{const t=$("m_tt").value, s=$("m_tid");
+    const opts=t==="fish"?fish.map(f=>[f.id,f.name]):t==="item"?shop.map(i=>[i.id,i.name+" ("+i.category+")"]):[];
+    s.innerHTML=opts.length?opts.map(([i,n])=>`<option value="${esc(i)}" ${i===x.target_id?"selected":""}>${esc(n)}</option>`).join(""):`<option value="">—</option>`;s.disabled=!ed||t==="none"};
+  $("m_tt").onchange=fillT;fillT();
+  const live=()=>{const mv=$("mv");if(!mv)return;const g=id=>parseFloat($(id).value)||0, s=g("m_sc")||1;
+    mv.setAttribute("orientation",`${g("m_rx")}deg ${g("m_ry")}deg ${g("m_rz")}deg`);mv.setAttribute("scale",`${s} ${s} ${s}`)};
+  ["m_sc","m_rx","m_ry","m_rz"].forEach(i=>$(i).oninput=live);
+  document.querySelectorAll("[data-vw]").forEach(b=>b.onclick=()=>{$("m_view").innerHTML=viewerHtml(modelUrl(b.dataset.vw),null);window.scrollTo({top:0,behavior:"smooth"})});
+  document.querySelectorAll("[data-rb]").forEach(b=>b.onclick=async()=>{if(!confirm("Вернуть версию v"+b.dataset.rb+"?"))return;
+    try{await rpc("admin_model_rollback",{p_id:x.id,p_version:parseInt(b.dataset.rb,10),p_reason:$("m_rs").value});toast("Готово");open_("models")}catch(e){toast(errText(e),false)}});
+  if(!ed)return;
+  $("m_file").onchange=()=>{const f=$("m_file").files[0];if(!f)return;
+    $("m_view").innerHTML=viewerHtml(URL.createObjectURL(f),{rot_x:parseFloat($("m_rx").value)||0,rot_y:parseFloat($("m_ry").value)||0,rot_z:parseFloat($("m_rz").value)||0,scale:parseFloat($("m_sc").value)||1});
+    if(isNew&&!$("m_name").value)$("m_name").value=f.name.replace(/\.glb$/i,"")};
+  const settings=()=>({name:$("m_name").value,category:$("m_cat").value,target_type:$("m_tt").value,target_id:$("m_tt").value==="none"?null:$("m_tid").value,
+    enabled:$("m_en").checked,scale:parseFloat($("m_sc").value),rot_x:parseFloat($("m_rx").value),rot_y:parseFloat($("m_ry").value),rot_z:parseFloat($("m_rz").value),
+    off_x:parseFloat($("m_ox").value),off_y:parseFloat($("m_oy").value),off_z:parseFloat($("m_oz").value),notes:$("m_notes").value});
+  $("m_save").onclick=async()=>{const btn=$("m_save");btn.disabled=true;try{
+    const f=$("m_file").files[0], rs=$("m_rs").value;
+    if(isNew){const id=$("m_id").value.trim();if(!f)throw new Error("Выберите файл .glb");
+      const d=settings();await uploadModel(id,f,d,rs);
+      await rpc("admin_model_save",{p_id:id,p_data:d,p_reason:rs}).catch(e=>{if(e.message!=="nothing_changed")throw e});
+    }else{
+      if(f)await uploadModel(x.id,f,{},rs);
+      await rpc("admin_model_save",{p_id:x.id,p_data:settings(),p_reason:rs}).catch(e=>{if(!f||e.message!=="nothing_changed")throw e});
+    }
+    toast("Сохранено");open_("models")}catch(e){toast(errText(e),false);btn.disabled=false}};
+  if($("m_del"))$("m_del").onclick=async()=>{if(!confirm("Удалить модель «"+x.name+"» и все её версии? В игре вернётся встроенная модель."))return;
+    try{const paths=await rpc("admin_model_delete",{p_id:x.id,p_reason:$("m_rs").value});if(paths.length)await sb.storage.from("models").remove(paths).catch(()=>{});toast("Удалено");open_("models")}catch(e){toast(errText(e),false)}};
 }
 
 async function vAudit(){

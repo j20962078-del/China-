@@ -18,13 +18,28 @@ namespace ChinaFishing
         // Есть ли у предмета модель, которую Unity реально импортировал
         public static bool Has(ItemDef d)
         {
-            return d != null && !string.IsNullOrEmpty(d.model) && Resources.Load<GameObject>("Rods/" + d.model) != null;
+            return d != null && (ModelSync.Has("item", d.id) || (!string.IsNullOrEmpty(d.model) && Resources.Load<GameObject>("Rods/" + d.model) != null));
         }
 
         // Новый экземпляр модели (без родителя) или null, если модели нет
         public static GameObject Create(ItemDef d)
         {
-            if (d == null || string.IsNullOrEmpty(d.model)) return null;
+            if (d == null) return null;
+            var ext = ModelSync.Clone("item", d.id);   // модель из админ-панели: вдоль Z, торец рукояти в нуле; размер подгоняем под длину удилища
+            if (ext != null)
+            {
+                ext.name = "Удилище_" + d.name;
+                Bounds eb = new Bounds(); bool eh = false;
+                foreach (var r in ext.GetComponentsInChildren<Renderer>(true)) { if (!eh) { eb = r.bounds; eh = true; } else eb.Encapsulate(r.bounds); }
+                if (eh && eb.size.z > 0.001f && d.length > 0.5f)
+                {
+                    float k = d.length / eb.size.z;
+                    var inner = ext.transform.GetChild(0);
+                    inner.localScale *= k; inner.localPosition = inner.localPosition * k + new Vector3(-eb.center.x * k, -eb.center.y * k, -eb.min.z * k);
+                }
+                return ext;
+            }
+            if (string.IsNullOrEmpty(d.model)) return null;
             var prefab = Resources.Load<GameObject>("Rods/" + d.model);
             if (prefab == null) { Debug.LogWarning("China Fishing: модель удилища не найдена: Rods/" + d.model); return null; }
             var go = Object.Instantiate(prefab);
