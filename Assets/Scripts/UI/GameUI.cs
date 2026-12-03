@@ -229,11 +229,15 @@ namespace ChinaFishing
             powerPct = Label(powerRingR, "0", 46, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(140, 70), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
             powerRingR.gameObject.SetActive(false);
 
-            // счётчик катушки: расстояние до поплавка в метрах
-            spoolR = UIKit.R("Счётчик катушки", hudR); UIKit.At(spoolR, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(220, 90)); spoolR.pivot = new Vector2(0.5f, 0);
-            spoolT = Label(spoolR, "", 34, new Vector2(0.5f, 1), Vector2.zero, new Vector2(220, 44), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold); spoolT.rectTransform.pivot = new Vector2(0.5f, 1);
-            var spb = UIKit.Img(spoolR, new Color(0, 0, 0, 0.55f), false); spb.sprite = HudRef.Circle; UIKit.At(spb.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 0), new Vector2(44, 44)); spb.rectTransform.pivot = new Vector2(0.5f, 0);
-            var spi = UIKit.Img(spb.transform, Color.white, false); spi.sprite = HudRef.Icon("reel"); spi.enabled = spi.sprite != null; UIKit.Stretch(spi.rectTransform, 8, 8, 8, 8);   // значка катушки в ресурсах пока нет — тогда остаётся кружок
+            // катушка: число — расстояние до поплавка (м), вокруг значка кольцо натяжения лески (зелёное → жёлтое → красное)
+            spoolR = UIKit.R("Счётчик катушки", hudR); UIKit.At(spoolR, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(240, 190)); spoolR.pivot = new Vector2(0.5f, 0);
+            spoolT = Label(spoolR, "", 36, new Vector2(0.5f, 1), Vector2.zero, new Vector2(240, 48), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold); spoolT.rectTransform.pivot = new Vector2(0.5f, 1);
+            var reelBox = UIKit.R("Катушка", spoolR); UIKit.At(reelBox, new Vector2(0.5f, 0), Vector2.zero, new Vector2(130, 130)); reelBox.pivot = new Vector2(0.5f, 0);
+            var rb = UIKit.Img(reelBox, new Color(0, 0, 0, 0.55f), false); rb.sprite = HudRef.Circle; UIKit.Stretch(rb.rectTransform);
+            tensionRing = UIKit.Img(reelBox, Color.green, false); tensionRing.sprite = HudRef.Icon("ring"); UIKit.Stretch(tensionRing.rectTransform, 2, 2, 2, 2);
+            tensionRing.type = Image.Type.Filled; tensionRing.fillMethod = Image.FillMethod.Radial360; tensionRing.fillOrigin = 2; tensionRing.fillClockwise = true; tensionRing.fillAmount = 0f;
+            reelIcon = UIKit.R("Значок катушки", reelBox); UIKit.Stretch(reelIcon, 22, 22, 22, 22);
+            var spi = reelIcon.gameObject.AddComponent<Image>(); spi.sprite = HudRef.Icon("reel"); spi.raycastTarget = false; spi.preserveAspect = true;
             spoolR.gameObject.SetActive(false);
 
             biteBox = UIKit.R("Окно подсечки", hudR); UIKit.At(biteBox, new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(520, 30));
@@ -315,6 +319,16 @@ namespace ChinaFishing
                 var d3 = bob.position - f.player.transform.position; d3.y = 0f;
                 spoolT.text = d3.magnitude.ToString("0.0").Replace('.', ',');
             }
+            if (spoolR.gameObject.activeSelf)
+            {
+                // натяжение: при поклёвке леска сразу натягивается рывками, при вываживании — реальное значение
+                float tn = f.state == FState.Вываживание ? Mathf.Clamp01(f.tension / 1.2f)
+                         : f.state == FState.Поклёвка ? 0.45f + 0.25f * Mathf.Abs(Mathf.Sin(Time.time * 13f)) : 0f;
+                tensionRing.fillAmount = tn;
+                tensionRing.color = tn < 0.55f ? Color.Lerp(new Color(0.2f, 0.85f, 0.4f), new Color(1f, 0.85f, 0.2f), tn / 0.55f) : Color.Lerp(new Color(1f, 0.85f, 0.2f), new Color(0.95f, 0.2f, 0.15f), (tn - 0.55f) / 0.45f);
+                // значок катушки подрагивает от натяжения
+                reelIcon.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.time * 38f) * tn * 6f);
+            }
             if (f.state == FState.Поклёвка) biteFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(f.biteWindowLeft / 2f), 1);
             if (f.state == FState.Вываживание)
             {
@@ -360,7 +374,7 @@ namespace ChinaFishing
         }
 
         // сила заброса кругом с процентами и счётчик катушки (как на видео)
-        RectTransform powerRingR, spoolR; Image powerRing; Text powerPct, spoolT;
+        RectTransform powerRingR, spoolR, reelIcon; Image powerRing, tensionRing; Text powerPct, spoolT;
         MapSelectUI mapSel; ComponentPickerUI picker;
         static Texture2D logoTex;
         static Texture2D LoadLogo()
