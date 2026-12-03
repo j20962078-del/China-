@@ -3,13 +3,15 @@ using UnityEngine;
 
 namespace ChinaFishing
 {
-    // Все звуки синтезируются в коде, чтобы проект не зависел от внешних файлов.
-    // Позже их можно заменить настоящими записями (ветер, птицы, вода).
+    // Эффекты синтезируются в коде. Фон погоды — настоящие записи из Resources/Sounds:
+    // птицы (обычная погода, день), ветер (вечер), дождь (когда идёт дождь). Если файла нет — работает старый синтез.
     public class AudioManager : MonoBehaviour
     {
         public static AudioManager I;
         const int SR = 22050;
-        AudioSource wind, water, music, fx, reel, rain, crickets;
+        AudioSource wind, water, music, fx, reel, rain, crickets, birdsLoop;
+        bool realBirds, realWind, realRain;
+        float vWind, vRain, vBirds;   // текущая громкость слоёв (плавно идёт к цели)
         float lvWind = 0.5f, lvRain, lvBirds = 1f, lvNight;   // уровни, которые ставит Atmosphere
         AudioClip stepClip, whoosh, splash, bite, catchClip, failClip, click, levelUp;
         readonly List<AudioClip> birds = new List<AudioClip>();
@@ -104,6 +106,13 @@ namespace ChinaFishing
             reel = Src("Катушка", true, Make("катушка", 0.4f, (t, i) => (Mathf.Repeat(t, 0.05f) < 0.004f ? 0.5f * Noise(0.9f, i) : 0f) + Mathf.Sin(2f * Mathf.PI * 150f * t) * 0.03f));
             // птицы
             for (int k = 0; k < 4; k++) birds.Add(MakeBird(k));
+            // настоящие записи: заменяют синтез ветра, дождя и птиц
+            var cWind = Resources.Load<AudioClip>("Sounds/wind");
+            var cRain = Resources.Load<AudioClip>("Sounds/rain");
+            var cBirds = Resources.Load<AudioClip>("Sounds/birds");
+            if (cWind != null) { wind.clip = cWind; realWind = true; }
+            if (cRain != null) { rain.clip = cRain; realRain = true; }
+            if (cBirds != null) { birdsLoop = Src("Птицы", true, cBirds); realBirds = true; birdsLoop.Play(); }
             wind.Play(); water.Play(); music.Play(); rain.Play(); crickets.Play();
             ApplyVolumes();
         }
@@ -146,8 +155,9 @@ namespace ChinaFishing
         {
             if (Game.S == null) return;
             float m = Game.S.volMaster;
-            if (wind != null) wind.volume = (0.18f + 0.5f * lvWind) * Game.S.volEffects * m;
-            if (rain != null) rain.volume = 0.7f * lvRain * Game.S.volEffects * m;
+            if (wind != null) wind.volume = WindVol() * Game.S.volEffects * m;
+            if (rain != null) rain.volume = RainVol() * Game.S.volEffects * m;
+            if (birdsLoop != null) birdsLoop.volume = BirdsVol() * Game.S.volEffects * m;
             if (crickets != null) crickets.volume = 0.25f * lvNight * Game.S.volEffects * m;
             if (water != null) water.volume = 0.35f * Game.S.volEffects * m;
             if (music != null) music.volume = Game.S.volMusic * m * 0.8f;
@@ -155,31 +165,59 @@ namespace ChinaFishing
             if (reel != null) reel.volume = 0.5f * Game.S.volEffects * m;
         }
 
-        // Atmosphere: ветер 0..1, дождь 0..1, птицы 0..1 (днём), ночь 0..1 (сверчки)
+        // Atmosphere: ветер 0..1 (вечер), дождь 0..1, птицы 0..1 (обычная погода днём), ночь 0..1 (сверчки)
         public void SetAmbience(float windLevel, float rainLevel, float birdsLevel, float nightLevel)
         {
             lvWind = windLevel; lvRain = rainLevel; lvBirds = birdsLevel; lvNight = nightLevel;
         }
 
+        float WindVol() { return realWind ? 0.85f * vWind : (0.18f + 0.5f * lvWind) * vWind; }
+        float RainVol() { return realRain ? 0.9f * vRain : 0.7f * vRain; }
+        float BirdsVol() { return 0.8f * vBirds; }
+
         void Update()
         {
-            // ветер дышит: громкость и тон плавно гуляют
-            if (wind != null && Game.S != null)
-            {
-                float gust = 0.75f + 0.25f * Mathf.Sin(Time.time * 0.37f) * Mathf.Sin(Time.time * 0.11f + 1f) + 0.2f * (Mathf.PerlinNoise(Time.time * 0.2f, 1.3f) - 0.5f);
-                wind.volume = (0.18f + 0.5f * lvWind) * gust * Game.S.volEffects * Game.S.volMaster;
-                wind.pitch = 0.9f + 0.2f * gust;
-            }
-            if (rain != null && Game.S != null) rain.volume = 0.7f * lvRain * Game.S.volEffects * Game.S.volMaster;
-            if (crickets != null && Game.S != null) crickets.volume = 0.25f * lvNight * Game.S.volEffects * Game.S.volMaster;
+            if (Game.S == null) return;
+            float k = Game.S.volEffects * Game.S.volMaster;
+            float dt = Time.unscaledDeltaTime;
 
-            // птицы поют днём (чем светлее и суше, тем чаще)
-            birdTimer -= Time.deltaTime;
-            if (birdTimer <= 0f && fx != null && birds.Count > 0)
+            // плавные переходы, чтобы звуки не включались рывком
+            vWind = Mathf.MoveTowards(vWind, realWind ? lvWind : 1f, dt / 3f);
+            vRain = Mathf.MoveTowards(vRain, lvRain, dt / 2f);
+            vBirds = Mathf.MoveTowards(vBirds, lvBirds, dt / 3f);
+
+            if (wind != null)
             {
-                birdTimer = Random.Range(3f, 9f) / Mathf.Max(0.15f, lvBirds);
-                if (lvBirds > 0.2f) P(birds[Random.Range(0, birds.Count)], 0.35f * lvBirds);
+                if (realWind) { wind.pitch = 1f; wind.volume = WindVol() * k; }
+                else
+                {
+                    float gust = 0.75f + 0.25f * Mathf.Sin(Time.time * 0.37f) * Mathf.Sin(Time.time * 0.11f + 1f) + 0.2f * (Mathf.PerlinNoise(Time.time * 0.2f, 1.3f) - 0.5f);
+                    wind.volume = (0.18f + 0.5f * lvWind) * gust * k;
+                    wind.pitch = 0.9f + 0.2f * gust;
+                }
+                if (realWind) SetPlaying(wind, wind.volume > 0.001f);
             }
+            if (rain != null) { rain.volume = RainVol() * k; if (realRain) SetPlaying(rain, rain.volume > 0.001f); }
+            if (birdsLoop != null) { birdsLoop.volume = BirdsVol() * k; SetPlaying(birdsLoop, birdsLoop.volume > 0.001f); }
+            if (crickets != null) crickets.volume = 0.25f * lvNight * k;
+
+            // запасной синтез птиц (только если нет записи)
+            if (!realBirds)
+            {
+                birdTimer -= Time.deltaTime;
+                if (birdTimer <= 0f && fx != null && birds.Count > 0)
+                {
+                    birdTimer = Random.Range(3f, 9f) / Mathf.Max(0.15f, lvBirds);
+                    if (lvBirds > 0.2f) P(birds[Random.Range(0, birds.Count)], 0.35f * lvBirds);
+                }
+            }
+        }
+
+        // тихий слой ставим на паузу (не тратим процессор), при появлении — продолжаем
+        static void SetPlaying(AudioSource s, bool on)
+        {
+            if (on && !s.isPlaying) { s.UnPause(); if (!s.isPlaying) s.Play(); }
+            else if (!on && s.isPlaying) s.Pause();
         }
 
         void P(AudioClip c, float v) { if (fx != null && c != null) fx.PlayOneShot(c, v); }

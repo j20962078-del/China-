@@ -113,7 +113,7 @@
 - `Assets/Scripts/Player` — персонаж, ввод, камера
 - `Assets/Scripts/Fishing` — рыбалка (заброс, поклёвка, подсечка, вываживание), модели рыб
 - `Assets/Scripts/UI` — меню, HUD, магазин, инвентарь, коллекция, карта, настройки
-- `Assets/Scripts/Audio` — синтезированные звуки
+- `Assets/Scripts/Audio` — синтезированные эффекты + записи погоды (Resources/Sounds: птицы, ветер, дождь)
 - `Assets/Scripts/Editor/ProjectBuilder.cs` — подготовка проекта и сборка (повторяемая)
 - `.github/workflows` — облачная сборка APK/AAB
 - `tools/static_check.py` — статические проверки

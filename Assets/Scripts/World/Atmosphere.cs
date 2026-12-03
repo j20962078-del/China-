@@ -420,9 +420,15 @@ namespace ChinaFishing
                 else if (Rain <= 0.02f && rainPs.isPlaying) rainPs.Stop(false, ParticleSystemStopBehavior.StopEmitting);
             }
 
-            // звук: ветер, птицы (только днём и без дождя), дождь, сверчки ночью
+            // звук: птицы — обычная погода днём; ветер — вечер; дождь — когда идёт дождь; ночью сверчки.
+            // Расписание: птицы ~6:00–17:00, ветер ~17:30–22:30 (плавные переходы), дождь заглушает птиц и ветер.
             if (AudioManager.I != null)
-                AudioManager.I.SetAmbience(Mathf.Clamp01(0.35f + wind * 0.45f), Rain, Mathf.Clamp01((1f - Night) * (1f - Rain * 1.2f)), Night * (1f - Rain));
+            {
+                float dayPart = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(5f, 6.5f, hour)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(16f, 17.5f, hour)));
+                float evening = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(16.5f, 18.5f, hour)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(22f, 23.5f, hour)));
+                float dry = Mathf.Clamp01(1f - Rain * 1.5f);
+                AudioManager.I.SetAmbience(evening * dry, Rain, dayPart * dry, Night * (1f - Rain));
+            }
         }
     }
 }
