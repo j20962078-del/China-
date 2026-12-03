@@ -342,35 +342,50 @@ namespace ChinaFishing
         void BuildMenu()
         {
             menuR = Full("Главное меню");
-            // Фон — фотография озера на весь экран (включая вырез под камеру), а не только безопасную область
-            var bgTex = LoadMenuBg();
-            if (bgTex != null)
+            // Главная страница — готовая картинка (логотип + кнопка «ИГРАТЬ») на весь экран; поверх кнопки лежит невидимая кнопка
+            var tex = LoadStartTex();
+            Rect uv = new Rect(0, 0, 1, 1);
+            if (tex != null)
             {
                 var bg = UIKit.R("Фон меню", canvas.transform); UIKit.Stretch(bg); bg.SetSiblingIndex(0);
-                var ri = bg.gameObject.AddComponent<RawImage>(); ri.texture = bgTex; ri.raycastTarget = false;
-                // картинку обрезаем по центру под пропорции экрана, чтобы не растягивалась
-                float sa = Screen.height > 0 ? (float)Screen.width / Screen.height : 2f, ia = (float)bgTex.width / bgTex.height;
-                if (sa > ia) { float f = ia / sa; ri.uvRect = new Rect(0f, (1f - f) * 0.5f, 1f, f); }
-                else { float f = sa / ia; ri.uvRect = new Rect((1f - f) * 0.5f, 0f, f, 1f); }
+                var ri = bg.gameObject.AddComponent<RawImage>(); ri.texture = tex; ri.raycastTarget = false;
+                // обрезка по центру под пропорции экрана, чтобы картинка не растягивалась
+                float sa = Screen.height > 0 ? (float)Screen.width / Screen.height : 2f, ia = (float)tex.width / tex.height;
+                if (sa > ia) { float f = ia / sa; uv = new Rect(0f, (1f - f) * 0.5f, 1f, f); }
+                else { float f = sa / ia; uv = new Rect((1f - f) * 0.5f, 0f, f, 1f); }
+                ri.uvRect = uv;
                 menuR.gameObject.AddComponent<MenuBgLink>().bg = bg.gameObject;   // фон показывается и прячется вместе с меню
-            }
-            var shade = UIKit.R("Затемнение", menuR); UIKit.Stretch(shade);
-            var si = shade.gameObject.AddComponent<Image>(); si.color = new Color(0, 0.05f, 0.1f, bgTex != null ? 0.12f : 0.35f); si.raycastTarget = false;
-            var mid = new Vector2(0.5f, 0.5f);
-            var logo = LoadLogo();
-            if (logo != null)
-            {
-                var li = UIKit.R("Логотип", menuR).gameObject.AddComponent<RawImage>(); li.texture = logo; li.raycastTarget = false;
-                UIKit.At(li.rectTransform, mid, new Vector2(0, 190), new Vector2(760, 760f * logo.height / logo.width));
             }
             else
             {
-                Label(menuR, "CHINA FISHING", 112, mid, new Vector2(0, 210), new Vector2(1400, 140), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
-                Label(menuR, "Рыбалка у деревенского озера", 40, mid, new Vector2(0, 110), new Vector2(1200, 60), TextAnchor.MiddleCenter, Color.white);
+                var dark = UIKit.R("Фон", menuR); UIKit.Stretch(dark);
+                var di = dark.gameObject.AddComponent<Image>(); di.color = new Color(0.04f, 0.03f, 0.04f, 1f); di.raycastTarget = false;
+                Label(menuR, "CHINA FISHING", 112, new Vector2(0.5f, 0.5f), new Vector2(0, 210), new Vector2(1400, 140), TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
             }
-            mapSel = MapSelectUI.Build(menuR);
-            B(menuR, "Играть", UIKit.Green, mid, new Vector2(0, -250), new Vector2(720, 130), () => mapSel.Open(), 62);   // сначала выбор карты, «Войти» запускает игру
-            menuMoney = Label(menuR, "", 36, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(1000, 50), TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
+            // область кнопки «ИГРАТЬ» на картинке (доли от размера картинки, y снизу): x 0.245–0.755, y 0.307–0.492
+            float u0 = 0.245f, u1 = 0.755f, v0 = 0.307f, v1 = 0.492f;
+            float ax0 = Mathf.Clamp01((u0 - uv.x) / uv.width), ax1 = Mathf.Clamp01((u1 - uv.x) / uv.width);
+            float ay0 = Mathf.Clamp01((v0 - uv.y) / uv.height), ay1 = Mathf.Clamp01((v1 - uv.y) / uv.height);
+            var hit = UIKit.R("Кнопка Играть", menuR);
+            hit.anchorMin = new Vector2(ax0, ay0); hit.anchorMax = new Vector2(ax1, ay1); hit.offsetMin = hit.offsetMax = Vector2.zero;
+            var hi = hit.gameObject.AddComponent<Image>(); hi.color = new Color(1, 1, 1, 0f);   // невидимая, но ловит нажатие
+            var hb = hit.gameObject.AddComponent<Button>(); hb.targetGraphic = hi; hb.transition = Selectable.Transition.None;
+            hb.onClick.AddListener(() => mapSel.Open());   // дальше всё как раньше: выбор карты, «Войти» запускает игру
+            mapSel = MapSelectUI.Build(menuR);   // строится после кнопки, чтобы окно выбора карты лежало поверх неё
+            menuMoney = Label(menuR, "", 1, new Vector2(0.5f, 0), new Vector2(0, 0), new Vector2(10, 10), TextAnchor.MiddleCenter, Color.clear);
+            menuMoney.gameObject.SetActive(false);   // на главной странице надписей поверх картинки нет
+        }
+
+        static Texture2D startTex;
+        static Texture2D LoadStartTex()
+        {
+            if (startTex != null) return startTex;
+            var ta = Resources.Load<TextAsset>("UI/menu_start");
+            if (ta == null) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (!t.LoadImage(ta.bytes, true)) return null;
+            t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear;
+            startTex = t; return t;
         }
 
         // сила заброса кругом с процентами и счётчик катушки (как на видео)
