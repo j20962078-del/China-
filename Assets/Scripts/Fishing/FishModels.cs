@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ChinaFishing
 {
-    // Настоящие 3D-модели рыб (OBJ + PNG-текстуры) из Resources/Fish. Нос смотрит в +Z, верх +Y.
+    // Настоящие 3D-модели рыб (GLB с PBR-текстурами, импорт через glTFast) из Resources/Fish. Нос смотрит в +Z, верх +Y.
     // Материалы собираются по Resources/FishMtl/*.txt (копии .mtl): цвета и текстуры верны, даже если Unity не подхватил .mtl сам.
     // Если модели нет, FishModel.Build рисует прежнюю процедурную рыбу из примитивов.
     public static class FishModels
@@ -14,24 +14,15 @@ namespace ChinaFishing
         static readonly Dictionary<string, Dictionary<string, MtlEntry>> mtlCache = new Dictionary<string, Dictionary<string, MtlEntry>>();
         static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
 
-        // id рыбы в игре → имя модели: Resources/Fish/<имя>/<имя>.obj (так названы папки пака)
+        // id рыбы в игре → имя модели: Resources/Fish/<имя>/<имя>.glb (имя папки = id рыбы).
+        // Исключение: ёрш — новой модели пока нет, остаётся старая OBJ в Resources/Fish/ersh.
         public static string FileOf(string fishId)
         {
-            switch (fishId)
-            {
-                case "catfish": return "som";
-                case "carp": return "sazan";
-                case "pike": return "schuka";
-                case "perch": return "okun";
-                case "zander": return "sudak";
-                case "sturgeon": return "osetr";
-                case "ruffe": return "ersh";
-                case "crucian": return "karas";
-                case "black_amur": return "chamur";
-                case "white_amur": return "bamur";
-                default: return fishId;   // beluga
-            }
+            return fishId == "ruffe" ? "ersh" : fishId;
         }
+
+        // Старые OBJ-модели собирают материалы по FishMtl; у GLB материалы и текстуры уже внутри файла
+        static bool IsLegacyObj(string file) { return file == "ersh"; }
 
         static string Path_(string file) { return "Fish/" + file + "/" + file; }
 
@@ -57,7 +48,7 @@ namespace ChinaFishing
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
             model.transform.localScale = Vector3.one;
-            if (ext == null) ApplyMaterials(model, file);
+            if (ext == null && IsLegacyObj(file)) ApplyMaterials(model, file);
 
             // корень только что создан в нуле без поворота, поэтому мировые границы = локальные
             Bounds b = new Bounds(); bool has = false;
