@@ -5,15 +5,14 @@ using UnityEngine.UI;
 namespace ChinaFishing
 {
     // Окно выбора карты (после «Играть»): панорама, название, описание, рейтинги снастей, «Войти», «Бесплатно», ряд миниатюр карт.
-    // Названия берутся из кода карт (KamMap.Id / AmurMap.Id). Рейтинги и описания — в таблице Maps ниже, правятся в одном месте.
+    // Название и id берутся из CimlaMap. Рейтинги и описания — в таблице Maps ниже, правятся в одном месте.
     public class MapSelectUI : MonoBehaviour
     {
         class MapEntry { public string id, name, desc, photo; public int donk, spin, floatRod; }
 
         static readonly MapEntry[] Maps =
         {
-            new MapEntry { id = KamMap.Id, photo = "UI/map_kamyshevskoe", name = "Камышевское озеро", desc = "Тихое деревенское озеро с мостками и камышами. Хорошо для донной и поплавочной ловли.", donk = 5, spin = 2, floatRod = 4 },
-            new MapEntry { id = AmurMap.Id, name = "Река Амур",         desc = "Широкая река с глубинами и крупной рыбой. Подходит для спиннинга и донной снасти.",      donk = 4, spin = 4, floatRod = 2 },
+            new MapEntry { id = CimlaMap.Id, photo = "UI/map_cimla", name = "Рыбацкая слобода Цимла", desc = "Ночной рыбацкий посёлок на берегу водохранилища: причалы, камыши, кувшинки, рынок, магазин и кафе. Здесь ловится вся рыба.", donk = 5, spin = 4, floatRod = 5 },
         };
 
         static Texture2D Photo(MapEntry m)

@@ -37,10 +37,7 @@ namespace ChinaFishing
         static string Location()
         {
             var w = WorldBuilder.I;
-            if (w == null) return "оз. Лесное";
-            if (w.MapId == KamMap.Id) return "оз. Камышевское";
-            if (w.MapId == AmurMap.Id) return "р. Амур";
-            return "оз. Лесное";
+            return "п. Цимла";
         }
 
         // Убирает просроченные и добивает список до OrdersCount. true — список изменился

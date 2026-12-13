@@ -21,24 +21,11 @@ namespace ChinaFishing
             return t == BuildingType.Shop ? "Магазин" : t == BuildingType.Market ? "Рынок" : "Кафе";
         }
 
-        // Ставит три здания на карте. На «Камышевском озере» — у вывесок первых трёх домов деревни,
-        // на других картах — рядом с деревенской точкой (там нет подходящих домов, поэтому здания условные).
+        // Ставит маркеры трёх зданий (Магазин, Рынок, Кафе) у дверей построек Цимлы.
         public static void SpawnAll(WorldBuilder world)
         {
             if (world == null) return;
-            var pts = new Vector2[3];
-            if (world.MapId == KamMap.Id)
-            {
-                pts[0] = new Vector2(18.2f, 12.0f);
-                pts[1] = new Vector2(38.8f, 14.6f);
-                pts[2] = new Vector2(57.5f, 18.8f);
-            }
-            else
-            {
-                Vector3 c = world.spawn;
-                foreach (var sp in world.spots) if (!sp.fishing) { c = sp.pos; break; }
-                pts[0] = new Vector2(c.x - 12f, c.z); pts[1] = new Vector2(c.x, c.z); pts[2] = new Vector2(c.x + 12f, c.z);
-            }
+            var pts = new[] { CimlaMap.Door(CimlaMap.Shop), CimlaMap.Door(CimlaMap.Market), CimlaMap.Door(CimlaMap.Cafe) };
             var types = new[] { BuildingType.Shop, BuildingType.Market, BuildingType.Cafe };
             for (int i = 0; i < 3; i++)
             {

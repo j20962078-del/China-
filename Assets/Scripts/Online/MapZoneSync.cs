@@ -77,7 +77,7 @@ namespace ChinaFishing
         // ---------- Поиск зоны под поплавком ----------
         public static string CurrentMapId()
         {
-            return KamMap.Data != null ? KamMap.Id : AmurMap.Data != null ? AmurMap.Id : "lake";
+            return CimlaMap.Id;
         }
 
         // Зона с наибольшим приоритетом, в которую попадает точка (x,z) на данной глубине. null — зоны нет.
