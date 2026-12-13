@@ -47,6 +47,22 @@ namespace ChinaFishing
         readonly List<Vector3> lampPos = new List<Vector3>();
         readonly List<Vector3> windowPos = new List<Vector3>();
         readonly List<float> pierShore = new List<float>(), pierY = new List<float>();
+        readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
+        Material barkOak, barkBirch;
+        CardBatch cbOak, cbOak2, cbBirch, cbWillow;
+
+        Texture2D LogTex(Color c)
+        {
+            string k = "log" + ((Color32)c).r + "_" + ((Color32)c).g + "_" + ((Color32)c).b; Texture2D t;
+            if (!texCache.TryGetValue(k, out t)) { t = ProcTex.LogWall(c * 1.35f, texCache.Count + 1); texCache[k] = t; }
+            return t;
+        }
+        Texture2D ShingleTex(Color c)
+        {
+            string k = "sh" + ((Color32)c).r + "_" + ((Color32)c).g + "_" + ((Color32)c).b; Texture2D t;
+            if (!texCache.TryGetValue(k, out t)) { t = ProcTex.Shingles(c, texCache.Count + 1); texCache[k] = t; }
+            return t;
+        }
 
         static float Smooth(float a, float b, float x)
         {
@@ -101,6 +117,7 @@ namespace ChinaFishing
             BuildPiers(env);
             BuildVillage(env);
             BuildBoardwalks(env);
+            BuildBridge(env);
             BuildBoats(env);
             BuildVegetation(env);
             BuildShoreProps(env);
@@ -180,7 +197,7 @@ namespace ChinaFishing
             {
                 new DetailPrototype
                 {
-                    prototypeTexture = Mats.GrassBlade(), renderMode = DetailRenderMode.GrassBillboard, usePrototypeMesh = false,
+                    prototypeTexture = ProcTex.GrassTuft(31), renderMode = DetailRenderMode.GrassBillboard, usePrototypeMesh = false,
                     minWidth = 0.9f, maxWidth = 1.5f, minHeight = 0.5f, maxHeight = 1.0f, noiseSpread = 0.4f,
                     healthyColor = new Color(0.7f, 0.9f, 0.55f), dryColor = new Color(0.75f, 0.75f, 0.4f)
                 }
@@ -266,7 +283,9 @@ namespace ChinaFishing
             Quad(v, n, t, new Vector3(-gx, 0, gz), new Vector3(gx, 0, gz), new Vector3(0, h, gz), new Vector3(0, h, gz), cen);
             Quad(v, n, t, new Vector3(-hx, 0, -hz), new Vector3(-hx, 0, hz), new Vector3(hx, 0, hz), new Vector3(hx, 0, -hz), new Vector3(0, 5f, 0)); // низ
             var m = new Mesh { name = "Крыша" };
-            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0);
+            var uvs = new List<Vector2>();
+            foreach (var p in v) uvs.Add(new Vector2(p.z * 0.6f, Mathf.Sqrt(p.x * p.x + p.y * p.y) * 0.6f));
+            m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uvs); m.SetTriangles(t, 0);
             return m;
         }
 
@@ -423,10 +442,44 @@ namespace ChinaFishing
                 float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
                 for (float t = 0; t < len; t += 0.55f)
                 {
-                    var q = a + dir * t; float gy = Ground(q.x, q.y);
+                    var q = a + dir * t; if (H(q.x, q.y) < 0.4f) continue;   // над рекой — мост
+                    float gy = Ground(q.x, q.y);
                     Box(b, new Vector3(q.x, gy + 0.07f, q.y), new Vector3(1.7f, 0.07f, 0.48f), Random.value < 0.2f ? dark : wood, false, new Vector3(0, yaw, 0));
                 }
             }
+        }
+
+        // мост через реку на западной тропе
+        void BuildBridge(Transform env)
+        {
+            var mid = new Vector2(-69f, -1.4f);
+            var dir = (new Vector2(-84f, 4f) - new Vector2(-62f, -4f)).normalized;
+            float len = 15f, y = 1.9f, wd = 2.4f;
+            var bt = new GameObject("Мост через реку").transform; bt.SetParent(env, false);
+            bt.position = new Vector3(mid.x, 0, mid.y); bt.rotation = Quaternion.Euler(0, Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg, 0);
+            var wood = Mats.Lit(104, 78, 52, 0.08f); var dark = Mats.Lit(58, 42, 28, 0.08f);
+            var deck = new GameObject("Настил моста"); deck.transform.SetParent(bt, false);
+            var bc = deck.AddComponent<BoxCollider>(); bc.center = new Vector3(0, y - 0.08f, 0); bc.size = new Vector3(wd, 0.16f, len);
+            for (float z = -len / 2f; z < len / 2f; z += 0.5f)
+                Box(bt, new Vector3(0, y, z + 0.25f), new Vector3(wd, 0.1f, 0.46f), Random.value < 0.2f ? dark : wood);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float px = sx * (wd / 2f - 0.08f);
+                Box(bt, new Vector3(px, y - 0.25f, 0), new Vector3(0.18f, 0.3f, len), dark);
+                Box(bt, new Vector3(px, y + 0.95f, 0), new Vector3(0.09f, 0.09f, len), wood);
+                Box(bt, new Vector3(px, y + 0.5f, 0), new Vector3(0.06f, 0.06f, len), wood);
+                for (float z = -len / 2f + 0.4f; z < len / 2f; z += 2.2f) Box(bt, new Vector3(px, y + 0.45f, z), new Vector3(0.14f, 1f, 0.14f), dark);
+                var rc = new GameObject("Перила моста").AddComponent<BoxCollider>(); rc.transform.SetParent(bt, false);
+                rc.center = new Vector3(px, y + 0.8f, 0); rc.size = new Vector3(0.12f, 1.3f, len - 1.4f);
+            }
+            for (float z = -len / 2f + 2.5f; z < len / 2f - 2f; z += 4.4f)
+                foreach (float sx in new[] { -1f, 1f })
+                    Prim(PrimitiveType.Cylinder, bt, new Vector3(sx * 0.9f, (y - 3f) / 2f, z), new Vector3(0.3f, (y + 3f) / 2f, 0.3f), dark);
+            Box(bt, new Vector3(0, y - 0.18f, len / 2f + 0.3f), new Vector3(wd, 0.2f, 0.7f), wood);
+            Box(bt, new Vector3(0, y - 0.18f, -len / 2f - 0.3f), new Vector3(wd, 0.2f, 0.7f), wood);
+            LampPost(bt, bt.TransformPoint(new Vector3(wd / 2f - 0.1f, y, len / 2f - 0.4f)), 1.9f);
+            LampPost(bt, bt.TransformPoint(new Vector3(-wd / 2f + 0.1f, y, -len / 2f + 0.4f)), 1.9f);
+            spots.Add(new FishingSpot { name = "Мост через реку", pos = new Vector3(mid.x, y + 0.2f, mid.y), yaw = 0f });
         }
 
         // ---------------- ДОМА ----------------
@@ -435,21 +488,25 @@ namespace ChinaFishing
             var h = new GameObject(sign != null ? "Здание: " + sign : "Дом").transform;
             h.SetParent(parent, false);
             h.position = pos; h.rotation = Quaternion.Euler(0, yaw, 0);
-            var wm = Mats.Lit(wall, 0.08f);
-            var logM = Mats.Lit(wall * 0.7f + new Color(0, 0, 0, 0.3f), 0.05f);
+            var wm = ProcTex.Textured(LogTex(wall), Color.white, 0.08f, new Vector2(Mathf.Max(w, d) / 3f, hgt / 1.28f));
+            var logM = ProcTex.Textured(LogTex(wall), new Color(0.9f, 0.9f, 0.9f), 0.05f, new Vector2(1f, 2f));
             Box(h, new Vector3(0, 0.15f, 0), new Vector3(w + 0.25f, 0.4f, d + 0.25f), Mats.Lit(86, 84, 78, 0.05f));
             Box(h, new Vector3(0, hgt / 2f + 0.2f, 0), new Vector3(w, hgt, d), wm, true);
-            for (float yy = 0.55f; yy < hgt; yy += 0.42f)   // брёвна: тёмные пояса на стенах
+            int lv = 0;
+            for (float yy = 0.5f; yy < hgt; yy += 0.42f, lv++)   // выступающие концы брёвен на углах
             {
-                Box(h, new Vector3(0, yy + 0.2f, d / 2f + 0.02f), new Vector3(w + 0.14f, 0.1f, 0.06f), logM);
-                Box(h, new Vector3(0, yy + 0.2f, -d / 2f - 0.02f), new Vector3(w + 0.14f, 0.1f, 0.06f), logM);
-                Box(h, new Vector3(w / 2f + 0.02f, yy + 0.2f, 0), new Vector3(0.06f, 0.1f, d + 0.14f), logM);
-                Box(h, new Vector3(-w / 2f - 0.02f, yy + 0.2f, 0), new Vector3(0.06f, 0.1f, d + 0.14f), logM);
+                if (lv % 2 == 0)
+                    foreach (float sz in new[] { -1f, 1f })
+                        Prim(PrimitiveType.Cylinder, h, new Vector3(0, yy + 0.2f, sz * d / 2f), new Vector3(0.36f, (w + 0.5f) / 2f, 0.36f), logM, false, new Vector3(0, 0, 90));
+                else
+                    foreach (float sx in new[] { -1f, 1f })
+                        Prim(PrimitiveType.Cylinder, h, new Vector3(sx * w / 2f, yy + 0.2f, 0), new Vector3(0.36f, (d + 0.5f) / 2f, 0.36f), logM, false, new Vector3(90, 0, 0));
             }
             var roof = new GameObject("Крыша"); roof.transform.SetParent(h, false);
             roof.transform.localPosition = new Vector3(0, hgt + 0.2f, 0);
             roof.AddComponent<MeshFilter>().sharedMesh = RoofMesh(w, d, w * 0.36f, 0.6f);
-            roof.AddComponent<MeshRenderer>().sharedMaterial = Mats.Lit(roofC, 0.1f);
+            roof.AddComponent<MeshRenderer>().sharedMaterial = ProcTex.Textured(ShingleTex(roofC * 1.6f), Color.white, 0.1f, Vector2.one);
+            Box(h, new Vector3(0, hgt + w * 0.36f + 0.25f, 0), new Vector3(0.18f, 0.16f, d + 1.4f), Mats.Lit(40, 32, 26, 0.1f));   // конёк
             Box(h, new Vector3(0, 1.15f, d / 2f + 0.04f), new Vector3(0.95f, 1.9f, 0.1f), Mats.Lit(60, 38, 22, 0.1f));
             var frame = Mats.Lit(70, 48, 30, 0.1f);
             var shut = Mats.Lit(46, 70, 66, 0.1f);
@@ -630,6 +687,88 @@ namespace ChinaFishing
         // ---------------- РАСТИТЕЛЬНОСТЬ ----------------
         void Tree(Transform parent, Vector3 p, float s, bool pine)
         {
+            if (pine) PineTree(parent, p, s);
+            else LeafTree(parent, p, s, Random.value < 0.4f ? 0 : 1);
+        }
+
+        void PineTree(Transform parent, Vector3 p, float s)
+        {
+            p.y = Ground(p.x, p.z) - 0.1f;
+            var t = new GameObject("Ель").transform;
+            t.SetParent(parent, false); t.position = p; t.rotation = Quaternion.Euler(0, Random.Range(0, 360f), 0);
+            float g = Random.Range(0.85f, 1.15f);
+            Prim(PrimitiveType.Cylinder, t, new Vector3(0, 1.5f * s, 0), new Vector3(0.45f * s, 1.5f * s, 0.45f * s), barkOak, true);
+            var gm = Mats.Lit(new Color(0.07f * g, 0.22f * g, 0.1f * g), 0.1f);
+            for (int k = 0; k < 5; k++)
+            {
+                float y = (1.5f + k * 1.25f) * s, r = (4.4f - k * 0.75f) * s;
+                Cone(t, new Vector3(0, y, 0), new Vector3(r, 2.4f * s, r), gm);
+            }
+        }
+
+        // kind: 0 — берёза, 1 — дуб/липа, 2 — ива. Крона из карточек с листьями (склеены в общие меши)
+        void LeafTree(Transform parent, Vector3 p, float s, int kind)
+        {
+            p.y = Ground(p.x, p.z) - 0.1f;
+            var t = new GameObject(kind == 0 ? "Берёза" : kind == 2 ? "Ива" : "Дерево").transform;
+            t.SetParent(parent, false); t.position = p;
+            var bark = kind == 0 ? barkBirch : barkOak;
+            float trunkH = (kind == 0 ? 4.4f : kind == 2 ? 2.4f : 3.3f) * s;
+            float dia = (kind == 0 ? 0.3f : kind == 2 ? 0.7f : 0.6f) * s;
+            Prim(PrimitiveType.Cylinder, t, new Vector3(0, trunkH * 0.3f, 0), new Vector3(dia * 1.25f, trunkH * 0.3f, dia * 1.25f), bark, true);
+            Prim(PrimitiveType.Cylinder, t, new Vector3(0, trunkH * 0.65f, 0), new Vector3(dia, trunkH * 0.4f, dia), bark);
+            int branches = Random.Range(3, 6);
+            for (int i = 0; i < branches; i++)
+            {
+                var b = new GameObject("Ветка").transform; b.SetParent(t, false);
+                b.localPosition = new Vector3(0, trunkH * Random.Range(0.55f, 0.95f), 0);
+                b.localRotation = Quaternion.Euler(0, Random.Range(0, 360f), 0) * Quaternion.Euler(Random.Range(40f, 70f), 0, 0);
+                float len = Random.Range(1.2f, 2.2f) * s;
+                Prim(PrimitiveType.Cylinder, b, new Vector3(0, len * 0.5f, 0), new Vector3(dia * 0.35f, len * 0.5f, dia * 0.35f), bark);
+            }
+            float R = (kind == 0 ? 1.9f : kind == 2 ? 2.8f : 2.8f) * s;
+            var center = p + new Vector3(0, trunkH + R * 0.45f, 0);
+            int clusters = Game.S.quality == 0 ? 9 : Game.S.quality == 1 ? 13 : 17;
+            var oak = Random.value < 0.5f ? cbOak : cbOak2;
+            var leaf = kind == 0 ? cbBirch : oak;
+            for (int i = 0; i < clusters; i++)
+            {
+                var o = Random.insideUnitSphere; o = new Vector3(o.x * R, o.y * R * 0.75f, o.z * R);
+                var pos = center + o; float sz = Random.Range(2.3f, 3.4f) * s * (kind == 0 ? 0.85f : 1f);
+                var nrm = (o.normalized * 0.7f + Vector3.up * 0.3f).normalized;
+                float yaw = Random.Range(0f, 180f);
+                leaf.Add(pos, yaw, 0f, sz, sz, nrm); leaf.Add(pos, yaw + 90f, 0f, sz, sz, nrm); leaf.Add(pos, yaw, Random.Range(70f, 95f), sz, sz, Vector3.up);
+            }
+            if (kind == 2)
+            {
+                int strands = Game.S.quality == 0 ? 10 : 16;
+                for (int i = 0; i < strands; i++)
+                {
+                    float a = i / (float)strands * Mathf.PI * 2f + Random.Range(-0.2f, 0.2f), rr = Random.Range(1.4f, 2.9f) * s;
+                    var pos = p + new Vector3(Mathf.Cos(a) * rr, trunkH + 0.6f * s - 1.3f * s, Mathf.Sin(a) * rr);
+                    var nrm = new Vector3(Mathf.Cos(a), 0.2f, Mathf.Sin(a)).normalized;
+                    float yaw = a * Mathf.Rad2Deg + 90f;
+                    cbWillow.Add(pos, yaw, 0f, 1.9f * s, 3.6f * s, nrm); cbWillow.Add(pos, yaw + 90f, 0f, 1.6f * s, 3.2f * s, nrm);
+                }
+            }
+        }
+
+        void Bush(Transform parent, Vector3 p, float s)
+        {
+            p.y = Ground(p.x, p.z);
+            var b = Random.value < 0.5f ? cbOak : cbOak2;
+            for (int i = 0; i < 5; i++)
+            {
+                var o = new Vector3(Random.Range(-0.6f, 0.6f) * s, Random.Range(0.35f, 0.9f) * s, Random.Range(-0.6f, 0.6f) * s);
+                float sz = Random.Range(1.1f, 1.7f) * s, yaw = Random.Range(0f, 180f);
+                var nrm = (o.normalized * 0.6f + Vector3.up * 0.4f).normalized;
+                b.Add(p + o, yaw, 0f, sz, sz, nrm); b.Add(p + o, yaw + 90f, 0f, sz, sz, nrm);
+            }
+        }
+
+        // ---------------- РАСТИТЕЛЬНОСТЬ ----------------
+        void Tree(Transform parent, Vector3 p, float s, bool pine)
+        {
             p.y = Ground(p.x, p.z) - 0.1f;
             var t = new GameObject(pine ? "Ель" : "Дерево").transform;
             t.SetParent(parent, false); t.position = p; t.rotation = Quaternion.Euler(0, Random.Range(0, 360f), 0);
@@ -669,6 +808,12 @@ namespace ChinaFishing
         {
             var veg = new GameObject("Растительность").transform; veg.SetParent(env, false);
             int q = Game.S.quality;
+            barkOak = ProcTex.Textured(ProcTex.Bark(new Color(0.46f, 0.34f, 0.24f), false), Color.white, 0.05f, new Vector2(1f, 2f));
+            barkBirch = ProcTex.Textured(ProcTex.Bark(new Color(0.92f, 0.92f, 0.88f), true), Color.white, 0.05f, new Vector2(1f, 2f));
+            cbOak = new CardBatch(veg, Mats.Foliage(ProcTex.LeafCard(new Color(0.1f, 0.28f, 0.09f), new Color(0.22f, 0.42f, 0.13f), 11), Color.white, 0.45f, 0.12f, 1.0f, 0.05f), "Листва");
+            cbOak2 = new CardBatch(veg, Mats.Foliage(ProcTex.LeafCard(new Color(0.18f, 0.34f, 0.1f), new Color(0.38f, 0.52f, 0.16f), 12), Color.white, 0.45f, 0.12f, 1.0f, 0.05f), "Листва светлая");
+            cbBirch = new CardBatch(veg, Mats.Foliage(ProcTex.LeafCard(new Color(0.3f, 0.45f, 0.14f), new Color(0.55f, 0.65f, 0.22f), 13, 110, 7f), Color.white, 0.45f, 0.14f, 1.1f, 0.06f), "Листва берёз");
+            cbWillow = new CardBatch(veg, Mats.Foliage(ProcTex.WillowCard(new Color(0.22f, 0.36f, 0.12f), new Color(0.5f, 0.62f, 0.22f), 14), Color.white, 0.4f, 0.16f, 0.9f, 0.04f), "Ива");
             int trees = q == 0 ? 90 : q == 1 ? 140 : 200, placed = 0, guard = 0;
             var tpos = new List<Vector2>();
             while (placed < trees && guard++ < 9000)
@@ -694,18 +839,46 @@ namespace ChinaFishing
                 Bush(veg, new Vector3(x, 0, z), Random.Range(0.8f, 1.5f));
                 bushes++;
             }
+            int willows = q == 0 ? 8 : 14; guard = 0; int wp = 0;
+            while (wp < willows && guard++ < 3000)
+            {
+                float x = Random.Range(-96f, 96f), z = CimlaMap.Shore(x) - Random.Range(1.0f, 4.0f);
+                if (H(x, z) < 0.7f || Blocked(x, z)) continue;
+                LeafTree(veg, new Vector3(x, 0, z), Random.Range(1.0f, 1.4f), 2); wp++;
+            }
+            BuildGrass(veg);
             BuildReeds(veg);
             BuildLilies(veg);
+            cbOak.Flush(); cbOak2.Flush(); cbBirch.Flush(); cbWillow.Flush();
         }
 
-        // Плотные высокие камыши: перекрёстные карточки с травяной текстурой, всё склеено в несколько мешей
+        // Густая трава: пучки-карточки на суше (кроме тропинок и построек)
+        void BuildGrass(Transform parent)
+        {
+            var gb = new CardBatch(parent, Mats.Foliage(ProcTex.GrassTuft(), Color.white, 0.4f, 0.1f, 1.4f), "Трава");
+            int q = Game.S.quality, n = q == 0 ? 1600 : q == 1 ? 2800 : 4200, made = 0, guard = 0;
+            var bl = Buildings();
+            while (made < n && guard++ < n * 6)
+            {
+                float x = Random.Range(-98f, 98f), z = Random.Range(-58f, 62f);
+                float h = H(x, z);
+                if (h < 1.05f || CimlaMap.DistToPaths(x, z) < 1.3f) continue;
+                bool inB = false;
+                foreach (var b in bl) if (Mathf.Abs(x - b.x) < b.z * 0.5f + 1f && Mathf.Abs(z - b.y) < b.w * 0.5f + 1f) { inB = true; break; }
+                if (inB) continue;
+                float sz = Random.Range(0.9f, 1.6f), hh = sz * Random.Range(0.6f, 0.95f);
+                gb.AddCross(new Vector3(x, Ground(x, z) + hh * 0.45f, z), Random.Range(0f, 180f), sz, hh, Vector3.up);
+                made++;
+            }
+            gb.Flush();
+        }
+
+        // Плотные высокие камыши: перекрёстные карточки с початками, склеены в несколько мешей; по озеру и вдоль реки
         void BuildReeds(Transform parent)
         {
-            var tex = Mats.GrassBlade(64);
-            var mat = Mats.Foliage(tex, new Color(0.5f, 0.58f, 0.3f, 1f), 0.4f, 0.05f, 1.2f);
+            var cb = new CardBatch(parent, Mats.Foliage(ProcTex.ReedCard(), Color.white, 0.4f, 0.07f, 1.2f), "Камыши");
             int q = Game.S.quality;
             int spots = q == 0 ? 500 : q == 1 ? 850 : 1300, made = 0, guard = 0;
-            var vs = new List<Vector3>(); var uv = new List<Vector2>(); var tr = new List<int>(); var nm = new List<Vector3>();
             while (made < spots && guard++ < 60000)
             {
                 float x = Random.Range(-98f, 98f);
@@ -713,42 +886,34 @@ namespace ChinaFishing
                 float h = H(x, z);
                 if (h > -0.1f || h < -1.5f || Blocked(x, z)) continue;
                 if (Mathf.PerlinNoise(x * 0.07f + 40f, z * 0.07f + 40f) < 0.3f && Random.value < 0.8f) continue;
-                for (int c = 0; c < 3; c++)
-                {
-                    float rx = x + Random.Range(-0.9f, 0.9f), rz = z + Random.Range(-0.9f, 0.9f);
-                    float hh = Random.Range(1.7f, 2.9f), ww = Random.Range(1.1f, 1.7f), yaw = Random.Range(0f, 180f);
-                    AddCard(vs, uv, tr, nm, new Vector3(rx, -0.25f, rz), yaw, ww, hh);
-                    AddCard(vs, uv, tr, nm, new Vector3(rx, -0.25f, rz), yaw + 90f, ww, hh);
-                }
+                ReedClump(cb, x, z);
                 made++;
-                if (vs.Count > 60000) { FlushCards(parent, mat, vs, uv, tr, nm); }
             }
-            FlushCards(parent, mat, vs, uv, tr, nm);
+            // вдоль реки
+            var rp = CimlaMap.RiverPts; int rmade = 0; guard = 0;
+            while (rmade < spots / 4 && guard++ < 20000)
+            {
+                int sg = Random.Range(0, rp.Length - 1);
+                var pt = Vector2.Lerp(rp[sg], rp[sg + 1], Random.value);
+                var dir = (rp[sg + 1] - rp[sg]).normalized; var nr = new Vector2(-dir.y, dir.x);
+                var pos = pt + nr * (Random.value < 0.5f ? -1f : 1f) * Random.Range(2.3f, 4.6f);
+                float h = H(pos.x, pos.y);
+                if (h > -0.1f || h < -1.6f || Vector2.Distance(pos, new Vector2(-69f, -1.4f)) < 6f) continue;
+                ReedClump(cb, pos.x, pos.y);
+                rmade++;
+            }
+            cb.Flush();
         }
 
-        static void AddCard(List<Vector3> vs, List<Vector2> uv, List<int> tr, List<Vector3> nm, Vector3 p, float yawDeg, float w, float h)
+        void ReedClump(CardBatch cb, float x, float z)
         {
-            var right = Quaternion.Euler(0, yawDeg, 0) * Vector3.right * (w * 0.5f);
-            var fwd = Quaternion.Euler(0, yawDeg, 0) * Vector3.forward;
-            int i0 = vs.Count;
-            vs.Add(p - right); vs.Add(p + right); vs.Add(p + right + Vector3.up * h); vs.Add(p - right + Vector3.up * h);
-            uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(1, 0)); uv.Add(new Vector2(1, 1)); uv.Add(new Vector2(0, 1));
-            for (int k = 0; k < 4; k++) nm.Add(Vector3.up);
-            tr.Add(i0); tr.Add(i0 + 2); tr.Add(i0 + 1); tr.Add(i0); tr.Add(i0 + 3); tr.Add(i0 + 2);
-            tr.Add(i0); tr.Add(i0 + 1); tr.Add(i0 + 2); tr.Add(i0); tr.Add(i0 + 2); tr.Add(i0 + 3);   // обе стороны
-        }
-
-        static void FlushCards(Transform parent, Material mat, List<Vector3> vs, List<Vector2> uv, List<int> tr, List<Vector3> nm)
-        {
-            if (vs.Count == 0) return;
-            var mesh = new Mesh(); mesh.name = "Камыши";
-            mesh.SetVertices(vs); mesh.SetUVs(0, uv); mesh.SetNormals(nm); mesh.SetTriangles(tr, 0);
-            mesh.RecalculateBounds();
-            var go = new GameObject("Камыши"); go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            vs.Clear(); uv.Clear(); tr.Clear(); nm.Clear();
+            for (int c = 0; c < 3; c++)
+            {
+                float rx = x + Random.Range(-0.9f, 0.9f), rz = z + Random.Range(-0.9f, 0.9f);
+                float hh = Random.Range(2.0f, 3.2f), ww = Random.Range(1.3f, 2.1f), yaw = Random.Range(0f, 180f);
+                var center = new Vector3(rx, -0.3f + hh * 0.5f, rz);
+                cb.Add(center, yaw, 0f, ww, hh, Vector3.up); cb.Add(center, yaw + 90f, 0f, ww, hh, Vector3.up);
+            }
         }
 
         // Кувшинки: круглые листья одним мешом + белые цветки

@@ -41,6 +41,20 @@ namespace ChinaFishing
             new[] { new Vector2(-18.8f, -24f), new Vector2(-28f, -45f), new Vector2(-34f, -58f) }
         };
 
+        // река: течёт с южных холмов на запад посёлка и впадает в озеро
+        public static readonly Vector2[] RiverPts =
+        {
+            new Vector2(-72f, -56f), new Vector2(-78f, -46f), new Vector2(-68f, -32f), new Vector2(-74f, -16f),
+            new Vector2(-69f, -1f), new Vector2(-74f, 10f), new Vector2(-75f, 20f)
+        };
+
+        public static float DistToRiver(float x, float z)
+        {
+            var p = new Vector2(x, z); float best = 1e9f;
+            for (int i = 0; i < RiverPts.Length - 1; i++) best = Mathf.Min(best, DistToSegment(p, RiverPts[i], RiverPts[i + 1]));
+            return best;
+        }
+
         static float Smooth(float a, float b, float x)
         {
             float t = Mathf.Clamp01((x - a) / (b - a));
@@ -65,6 +79,13 @@ namespace ChinaFishing
             water -= (Mathf.PerlinNoise(x * 0.04f + 3f, z * 0.04f + 9f)) * 1.8f * Smooth(8f, 30f, d);
             water = Mathf.Max(water, -12f);
             float h = Mathf.Lerp(land, water, bank);
+            float rd = DistToRiver(x, z);
+            if (rd < 6f)
+            {
+                float rv = Smooth(5.5f, 2.2f, rd) * Smooth(-60f, -44f, z);
+                float bed = -1.5f - 0.9f * Smooth(2.4f, 0f, rd);
+                h = Mathf.Min(h, Mathf.Lerp(h, bed, rv));
+            }
             float far = Smooth(112f, 128f, z);
             h = Mathf.Lerp(h, 2.6f + n1 * 2f, far);
             float side = Smooth(96f, 112f, Mathf.Abs(x));
